@@ -272,12 +272,12 @@ class SafeRedirectAndHttpEngineTest {
                 .setResponseCode(200)
                 .setHeader("Content-Type", "text/event-stream")
                 .setBody("data: {\"partial\":true}\n\n" + " ".repeat(2048))
-                .throttleBody(1, 500, TimeUnit.MILLISECONDS)
+                .throttleBody(25, 100, TimeUnit.MILLISECONDS)
         )
 
         val client = ProviderHttpClient()
         val cfg = testConfig(readTimeoutMs = 10_000L)
-        var gotFirstEvent = false
+        val gotFirstEvent = AtomicBoolean(false)
 
         val job = async {
             client.withStream(
@@ -288,7 +288,7 @@ class SafeRedirectAndHttpEngineTest {
                 jsonBody = "{}"
             ) { open ->
                 SseParser.parse(open.source) {
-                    gotFirstEvent = true
+                    gotFirstEvent.set(true)
                     delay(10_000L)
                     true
                 }
@@ -296,10 +296,10 @@ class SafeRedirectAndHttpEngineTest {
         }
 
         val deadline = System.currentTimeMillis() + 3_000L
-        while (!gotFirstEvent && System.currentTimeMillis() < deadline) {
+        while (!gotFirstEvent.get() && System.currentTimeMillis() < deadline) {
             delay(20L)
         }
-        assertTrue("Expected stream to deliver first event before cancellation", gotFirstEvent)
+        assertTrue("Expected stream to deliver first event before cancellation", gotFirstEvent.get())
         job.cancel()
 
         val cancelled = try {

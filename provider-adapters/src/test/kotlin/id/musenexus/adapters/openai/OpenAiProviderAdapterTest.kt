@@ -314,9 +314,10 @@ class OpenAiProviderAdapterTest {
                 .setHeader("Content-Type", "text/event-stream")
                 .setBody(
                     "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"one\"},\"finish_reason\":null}]}\n\n" +
-                        "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"two\"},\"finish_reason\":null}]}\n\n"
+                        "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"two\"},\"finish_reason\":null}]}\n\n" +
+                        " ".repeat(1024)
                 )
-                .throttleBody(4, 200, TimeUnit.MILLISECONDS)
+                .throttleBody(40, 100, TimeUnit.MILLISECONDS)
         )
 
         var receivedFirst = false

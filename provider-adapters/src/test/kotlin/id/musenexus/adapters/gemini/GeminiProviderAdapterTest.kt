@@ -297,9 +297,10 @@ class GeminiProviderAdapterTest {
                 .setHeader("Content-Type", "text/event-stream")
                 .setBody(
                     "data: {\"candidates\":[{\"index\":0,\"content\":{\"parts\":[{\"text\":\"a\"}]}}]}\n\n" +
-                        "data: {\"candidates\":[{\"index\":0,\"content\":{\"parts\":[{\"text\":\"b\"}]},\"finishReason\":\"STOP\"}]}\n\n"
+                        "data: {\"candidates\":[{\"index\":0,\"content\":{\"parts\":[{\"text\":\"b\"}]},\"finishReason\":\"STOP\"}]}\n\n" +
+                        " ".repeat(1024)
                 )
-                .throttleBody(4, 200, TimeUnit.MILLISECONDS)
+                .throttleBody(40, 100, TimeUnit.MILLISECONDS)
         )
 
         var sawText = false

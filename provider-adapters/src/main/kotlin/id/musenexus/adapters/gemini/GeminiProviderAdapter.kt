@@ -27,6 +27,7 @@ import id.musenexus.domain.provider.ProviderErrorCategory
 import id.musenexus.domain.provider.RequestValidationResult
 import id.musenexus.domain.provider.StreamEvent
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
@@ -180,15 +181,15 @@ class GeminiProviderAdapter(
         config: ProviderConfig,
         secretChars: CharArray?,
         request: GenerationRequest
-    ): Flow<StreamEvent> = flow {
+    ): Flow<StreamEvent> = channelFlow {
         validateConfigMatch(config)?.let {
-            emit(StreamEvent.Failed(it))
-            return@flow
+            send(StreamEvent.Failed(it))
+            return@channelFlow
         }
 
         val normalizedModelId = normalizeAndValidateModelId(request.modelId.value)
         if (normalizedModelId == null) {
-            emit(
+            send(
                 StreamEvent.Failed(
                     NormalizedProviderError(
                         category = ProviderErrorCategory.INVALID_REQUEST,
@@ -199,7 +200,7 @@ class GeminiProviderAdapter(
                     )
                 )
             )
-            return@flow
+            return@channelFlow
         }
 
         val modelInfo = modelInfoResolver(request.modelId)
@@ -207,7 +208,7 @@ class GeminiProviderAdapter(
         when (val validation = capabilityRegistry.validateRequest(effectiveCaps, request)) {
             RequestValidationResult.Valid -> Unit
             is RequestValidationResult.Unsupported -> {
-                emit(
+                send(
                     StreamEvent.Failed(
                         NormalizedProviderError(
                             category = ProviderErrorCategory.INVALID_REQUEST,
@@ -218,13 +219,13 @@ class GeminiProviderAdapter(
                         )
                     )
                 )
-                return@flow
+                return@channelFlow
             }
         }
 
         val payload = buildGenerateRequest(request)
         if (payload.contents.isEmpty()) {
-            emit(
+            send(
                 StreamEvent.Failed(
                     NormalizedProviderError(
                         category = ProviderErrorCategory.INVALID_REQUEST,
@@ -235,7 +236,7 @@ class GeminiProviderAdapter(
                     )
                 )
             )
-            return@flow
+            return@channelFlow
         }
 
         val jsonBody = AdapterJson.codec.encodeToString(payload)
@@ -243,8 +244,8 @@ class GeminiProviderAdapter(
 
         if (!request.stream) {
             val url = "${config.baseUrl.trimEnd('/')}/models/$normalizedModelId:generateContent"
-            emitNonStreaming(config, url, secretChars, jsonBody, activeSecrets) { emit(it) }
-            return@flow
+            emitNonStreaming(config, url, secretChars, jsonBody, activeSecrets) { send(it) }
+            return@channelFlow
         }
 
         val url = "${config.baseUrl.trimEnd('/')}/models/$normalizedModelId:streamGenerateContent?alt=sse"
@@ -282,14 +283,14 @@ class GeminiProviderAdapter(
 
                 sawAnyEvent = true
                 if (!startedEmitted) {
-                    emit(StreamEvent.Started(chunk.responseId?.takeIf { it.isNotBlank() }))
+                    send(StreamEvent.Started(chunk.responseId?.takeIf { it.isNotBlank() }))
                     startedEmitted = true
                 }
 
                 val mappedUsage = mapUsage(chunk.usageMetadata)
                 if (mappedUsage != null) {
                     lastUsage = mappedUsage
-                    emit(StreamEvent.UsageReported(mappedUsage))
+                    send(StreamEvent.UsageReported(mappedUsage))
                 }
 
                 val blockReason = chunk.promptFeedback?.blockReason?.takeIf {
@@ -312,9 +313,9 @@ class GeminiProviderAdapter(
                         if (!text.isNullOrEmpty()) {
                             emittedAnyTextOrThought = true
                             if (part.thought == true) {
-                                emit(StreamEvent.ReasoningDelta(text))
+                                send(StreamEvent.ReasoningDelta(text))
                             } else {
-                                emit(StreamEvent.TextDelta(text))
+                                send(StreamEvent.TextDelta(text))
                             }
                         }
                     }
@@ -340,27 +341,27 @@ class GeminiProviderAdapter(
         }
 
         if (transportError != null) {
-            emit(StreamEvent.Failed(transportError))
-            return@flow
+            send(StreamEvent.Failed(transportError))
+            return@channelFlow
         }
 
         blockedOrParseError?.let {
-            emit(StreamEvent.Failed(it))
-            return@flow
+            send(StreamEvent.Failed(it))
+            return@channelFlow
         }
 
         if (!sawAnyEvent) {
-            emit(StreamEvent.Failed(emptyResponseError(200)))
-            return@flow
+            send(StreamEvent.Failed(emptyResponseError(200)))
+            return@channelFlow
         }
 
         if (!emittedAnyTextOrThought && !sawFinishReason) {
-            emit(StreamEvent.Failed(emptyResponseError(200)))
-            return@flow
+            send(StreamEvent.Failed(emptyResponseError(200)))
+            return@channelFlow
         }
 
         if (!sawFinishReason) {
-            emit(
+            send(
                 StreamEvent.Failed(
                     NormalizedProviderError(
                         category = ProviderErrorCategory.PARSE_ERROR,
@@ -372,10 +373,10 @@ class GeminiProviderAdapter(
                     )
                 )
             )
-            return@flow
+            return@channelFlow
         }
 
-        emit(
+        send(
             StreamEvent.Completed(
                 finishReason = finalFinishReason ?: FinishReason.UNKNOWN,
                 usage = lastUsage ?: TokenUsage.unavailable()

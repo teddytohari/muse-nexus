@@ -27,6 +27,7 @@ import id.musenexus.domain.provider.ProviderErrorCategory
 import id.musenexus.domain.provider.RequestValidationResult
 import id.musenexus.domain.provider.StreamEvent
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
@@ -188,10 +189,10 @@ class OpenAiProviderAdapter(
         config: ProviderConfig,
         secretChars: CharArray?,
         request: GenerationRequest
-    ): Flow<StreamEvent> = flow {
+    ): Flow<StreamEvent> = channelFlow {
         validateConfigMatch(config)?.let {
-            emit(StreamEvent.Failed(it))
-            return@flow
+            send(StreamEvent.Failed(it))
+            return@channelFlow
         }
 
         val modelInfo = modelInfoResolver(request.modelId)
@@ -199,7 +200,7 @@ class OpenAiProviderAdapter(
         when (val validation = capabilityRegistry.validateRequest(effectiveCaps, request)) {
             RequestValidationResult.Valid -> Unit
             is RequestValidationResult.Unsupported -> {
-                emit(
+                send(
                     StreamEvent.Failed(
                         NormalizedProviderError(
                             category = ProviderErrorCategory.INVALID_REQUEST,
@@ -210,7 +211,7 @@ class OpenAiProviderAdapter(
                         )
                     )
                 )
-                return@flow
+                return@channelFlow
             }
         }
 
@@ -220,8 +221,8 @@ class OpenAiProviderAdapter(
         val activeSecrets = if (secretChars != null && secretChars.isNotEmpty()) listOf(String(secretChars)) else emptyList()
 
         if (!request.stream) {
-            emitNonStreaming(config, url, secretChars, jsonBody, activeSecrets) { emit(it) }
-            return@flow
+            emitNonStreaming(config, url, secretChars, jsonBody, activeSecrets) { send(it) }
+            return@channelFlow
         }
 
         var startedEmitted = false
@@ -245,7 +246,7 @@ class OpenAiProviderAdapter(
                 .firstOrNull { it.key.equals("x-request-id", ignoreCase = true) }
                 ?.value
                 ?.takeIf { it.isNotBlank() }
-            emit(StreamEvent.Started(requestId))
+            send(StreamEvent.Started(requestId))
             startedEmitted = true
 
             val sseSummary = SseParser.parse(
@@ -291,11 +292,11 @@ class OpenAiProviderAdapter(
                 if (choice != null) {
                     val deltaText = choice.delta?.content
                     if (!deltaText.isNullOrEmpty()) {
-                        emit(StreamEvent.TextDelta(deltaText))
+                        send(StreamEvent.TextDelta(deltaText))
                     }
                     val refusalText = choice.delta?.refusal
                     if (!refusalText.isNullOrEmpty()) {
-                        emit(StreamEvent.TextDelta(refusalText))
+                        send(StreamEvent.TextDelta(refusalText))
                         if (finalFinishReason == null) {
                             finalFinishReason = FinishReason.CONTENT_FILTER
                         }
@@ -309,7 +310,7 @@ class OpenAiProviderAdapter(
                 val mappedUsage = mapUsage(chunk.usage)
                 if (mappedUsage != null) {
                     lastUsage = mappedUsage
-                    emit(StreamEvent.UsageReported(mappedUsage))
+                    send(StreamEvent.UsageReported(mappedUsage))
                 }
                 true
             }
@@ -326,27 +327,27 @@ class OpenAiProviderAdapter(
         }
 
         if (parseResult != null) {
-            emit(StreamEvent.Failed(parseResult))
-            return@flow
+            send(StreamEvent.Failed(parseResult))
+            return@channelFlow
         }
 
         streamError?.let {
-            emit(StreamEvent.Failed(it))
-            return@flow
+            send(StreamEvent.Failed(it))
+            return@channelFlow
         }
 
         if (!startedEmitted) {
-            emit(StreamEvent.Failed(emptyResponseError(null)))
-            return@flow
+            send(StreamEvent.Failed(emptyResponseError(null)))
+            return@channelFlow
         }
 
         if (!sawAnyChunk) {
-            emit(StreamEvent.Failed(emptyResponseError(200)))
-            return@flow
+            send(StreamEvent.Failed(emptyResponseError(200)))
+            return@channelFlow
         }
 
         if (!sawDone && !sawTerminalChoice) {
-            emit(
+            send(
                 StreamEvent.Failed(
                     NormalizedProviderError(
                         category = ProviderErrorCategory.PARSE_ERROR,
@@ -358,10 +359,10 @@ class OpenAiProviderAdapter(
                     )
                 )
             )
-            return@flow
+            return@channelFlow
         }
 
-        emit(
+        send(
             StreamEvent.Completed(
                 finishReason = finalFinishReason ?: FinishReason.UNKNOWN,
                 usage = lastUsage ?: TokenUsage.unavailable()
