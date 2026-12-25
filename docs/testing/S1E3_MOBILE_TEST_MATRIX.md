@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-25 (UTC)  
 **Target build:** `MuseHub-Android-v3.7.0.apk` (installed on single Android phone)  
-**Execution status:** **`1` `PASS` (`BASE-002`, visible permissions only), `5` `PARTIAL` (`BASE-001`, `BASE-003`, `PRO-017`, `SUP-003`, `BETA-006`), `0` `FAIL`, `0` `BLOCKED`, `44` `NOT RUN`** (zero unverified claims; no other test altered).  
+**Execution status:** **`1` `PASS` (`BASE-002`, visible permissions only), `6` `PARTIAL` (`BASE-001`, `BASE-003`, `PRO-017`, `SUP-003`, `BETA-006`, `PRO-020`), `0` `FAIL`, `0` `BLOCKED`, `43` `NOT RUN`** (zero unverified claims; no other test altered).  
 **ID consistency:** Reuses `PRO-001`–`PRO-028`, `SUP-001`–`SUP-004`, and `BETA-001`–`BETA-006` verbatim from existing matrices; adds `BASE-*`, `SLOT-*`, `VAULT-*`, `BC-*`, `SEC-*`, `PERF-*` only for new mobile-only gaps.
 
 ## Prerequisite Tags
@@ -90,7 +90,7 @@
 ## K. Analytics, Token Monitoring & Utilities
 | ID | Req | Sev | Test | Phone Steps (No ADB) | Expected Result | Evidence Needed | Status |
 |---|---|---|---|---|---|---|---|
-| PRO-020 | `[1-HP]` | S2 | Analytics local accuracy | Record Analytics numbers → open 1 account / send 1 harmless prompt → reopen Analytics | Local counts increment accurately; no cross-device claim | Before/after screenshots | **NOT RUN** |
+| PRO-020 | `[1-HP]` | S2 | Analytics local accuracy | Record Analytics numbers → open 1 account / send 1 harmless prompt → reopen Analytics | Local counts increment accurately; no cross-device claim | Before/after screenshots | **`PARTIAL`** *(`Screenshot verified` 3 screenshots of Analytics & Monitor on Xiaomi C65 / Android 15 / RAM `6 GB` / MuseHub `3.7.0`: Ringkasan: Akun `5/5` aktif, dipin `0`, pernah dibuka `1`, sesi aktif `0/3`, sesi dibuka hari ini `3`, sesi dibuka 7 hari `3`; Aktivitas 7 hari: Sab–Kam `0`, Jum `3` (sesi dibuka per hari, bukan jumlah balasan); Kerja tim: Pesan di Ruang `2`, diteruskan antar-akun `0`, Relay `0/0/0`, Broadcast selesai `0/0`, terkirim/gagal `0/0 dari 0`; Ringkasan token (fitur Pro): rata-rata & tertinggi belum terbaca, perlu perhatian `0`, akun belum terbaca `5`, sisa token belum terbaca (saran buka satu akun); Monitor: belum ada data token terbaca. Calculation correctness, data source, persistence, dynamic updates, and token/stat accuracy **not** verified; do **not** treat `5/5` aktif as 5 online accounts or label `0/3` aktif vs `3` dibuka as a bug without further testing.)* |
 | PRO-021 | `[1-HP]` *(Pro view: `[1-HP + Pro]`)* | S2 | Token summary gate & honesty | Open Token Summary on Free (confirm Pro gate) → *(if Pro)* inspect unread vs read accounts | Unread accounts show `—` / `"Not read yet"`, never fake `0` | Screenshots | **NOT RUN** |
 | PRO-022 | `[1-HP]` | S2 | Prompt presets Free cap | Open Preset Prompt → add dummy presets until blocked → record exact Free cap (check static clue `"Free: up to 3"`) | Exact Free cap recorded cleanly; no overwrite | Screenshot | **NOT RUN** |
 | PRO-023 | `[1-HP]` | S2 | Content Stock UI & cap | Check if Content Stock exists in Android v3.7.0 UI → if yes, add dummy items until Free cap (expected 5) | Confirmed exposed/not exposed & cap recorded | Screenshot | **NOT RUN** |

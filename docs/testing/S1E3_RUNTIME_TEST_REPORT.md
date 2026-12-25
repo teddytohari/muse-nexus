@@ -3,7 +3,7 @@
 **Last updated:** 2026-12-25 (UTC)  
 **Target build:** `MuseHub-Android-v3.7.0.apk`  
 **Execution environment:** Single Android phone (no PC, no ADB, no emulator)  
-**Report status:** **IN PROGRESS (Batch 6 received)** — **`1` `PASS` (`BASE-002`, visible permissions only), `5` `PARTIAL` (`BASE-001`, `BASE-003`, `PRO-017`, `SUP-003`, `BETA-006`), `0` `FAIL`, `0` `BLOCKED`, `44` `NOT RUN`.**
+**Report status:** **IN PROGRESS (Batch 7 received)** — **`1` `PASS` (`BASE-002`, visible permissions only), `6` `PARTIAL` (`BASE-001`, `BASE-003`, `PRO-017`, `SUP-003`, `BETA-006`, `PRO-020`), `0` `FAIL`, `0` `BLOCKED`, `43` `NOT RUN`.**
 
 ---
 
@@ -27,11 +27,11 @@
 | Total test cases in `S1E3_MOBILE_TEST_MATRIX.md` (Suites A–S) | **50** |
 | `PASS` | **1** (`BASE-002` — `Screenshot verified`, visible permissions only) |
 | `FAIL` | **0** |
-| `PARTIAL` | **5** (`BASE-001`, `BASE-003`, `PRO-017`, `SUP-003`, `BETA-006` — not `Runtime verified` for all internal functions) |
+| `PARTIAL` | **6** (`BASE-001`, `BASE-003`, `PRO-017`, `SUP-003`, `BETA-006`, `PRO-020` — not `Runtime verified` for all internal functions) |
 | `BLOCKED` (awaiting license / key / 2nd phone / server / lab) | **0** *(pre-tagged in matrix; confirm during run)* |
-| `NOT RUN` | **44** |
+| `NOT RUN` | **43** |
 
-> **Consistency check:** `1 PASS + 0 FAIL + 5 PARTIAL + 0 BLOCKED + 44 NOT RUN = 50 total`.  
+> **Consistency check:** `1 PASS + 0 FAIL + 6 PARTIAL + 0 BLOCKED + 43 NOT RUN = 50 total`.  
 > **Integrity rule:** Do **not** increment `PASS`, `FAIL`, or `Runtime verified` from static code analysis (`S1-E1`/`S1-E2`). Only update rows when the user supplies real phone observations/evidence (reviewed via ChatGPT → pasted to Antigravity).
 
 ---
@@ -50,7 +50,7 @@
 | H. Skill Transfer | 1 | 0 | 0 | 0 | 0 | 0 | 1 |
 | I. Auto Approve | 3 | 1 | 0 | 0 | 1 | 0 | 2 |
 | J. Team Skills | 2 | 0 | 0 | 0 | 0 | 0 | 2 |
-| K. Analytics & Token Monitoring | 5 | 0 | 0 | 0 | 0 | 0 | 5 |
+| K. Analytics & Token Monitoring | 5 | 1 | 0 | 0 | 1 | 0 | 4 |
 | L. AI Lain | 1 | 0 | 0 | 0 | 0 | 0 | 1 |
 | M. MCP Hub | 1 | 0 | 0 | 0 | 0 | 0 | 1 |
 | N. Pairing | 1 | 0 | 0 | 0 | 0 | 0 | 1 |
@@ -59,7 +59,7 @@
 | Q. Calls | 1 | 1 | 0 | 0 | 1 | 0 | 0 |
 | R. WebView Security | 3 | 0 | 0 | 0 | 0 | 0 | 3 |
 | S. Performance & Stability | 4 | 0 | 0 | 0 | 0 | 0 | 4 |
-| **Total** | **50** | **6** | **1** | **0** | **5** | **0** | **44** |
+| **Total** | **50** | **7** | **1** | **0** | **6** | **0** | **43** |
 
 ---
 
@@ -72,7 +72,8 @@
 | — | BASE-003 | — | `Screenshot verified` (online & offline dashboards) + `User observed` (closed from Recents, reopened offline, clickable menus/features) | **Online:** dashboard normal, account list & slot info visible. **Offline cold-start** (closed from Recent Apps, Airplane mode ON, reopened): dashboard normal, account list & slot info visible, menus/features clickable. **Scope limit:** network-dependent internal functions not verified offline; ID/EN switch, theme, and Paket Pro check not reported separately. **Not** `Runtime verified` for all internal functions. | 1/1 | — |
 | — | PRO-017 | — | `Screenshot verified` (visible settings sections) + `User observed` (controls not found) + `Static code evidence` (`AutoApprove` defaults `false`/`false`) | Inspected Settings page (`Mode Ringan`, `Notifikasi`, `Sumber Data`, `Data & Sesi`, `Pembaruan`, `Tampilan`); **no** Auto Approve Broadcast or Task Chain controls found; no settings changed. Default OFF supported by `S1-E2` static code, **not** yet verified via UI/runtime. **Do not** claim full Auto Approve tested. | 1/1 | Locate Auto Approve UI surface (if Pro-gated/elsewhere) |
 | — | SUP-003 | — | `Screenshot verified` (page & empty state) | Menu `Keputusan` opened cleanly. Title: `Keputusan`. Desc: `"Izin yang menunggu keputusanmu, dari akun mana pun."` Waiting count: `0`; empty state: `"Tidak ada yang menunggu."`; button: `Ke Ruang Obrolan`; history empty; copy explains permission cards appear here & in Ruang Obrolan and nothing is sent before user decides. **Scope limit:** approve/reject workflow **not** tested (0 pending requests). | 1/1 | — |
-| — | BETA-006 | — | `Screenshot verified` (account picker dialog & local call room) | `Panggilan` button in `Ruang Obrolan` opened account picker showing `Freelance`, `Agen 2`, `Agen 3`, `Agen 4`, and `Agen 5`. Local call room opened for `Freelance` with status **`"Uji lokal · tidak tersambung"`**, running local timer (`"0:02"`), explicit app message stating MuseHub has no voice-call path to the account and audio is not connected to `Freelance`, and `Akhiri` button present. **Scope limit:** voice calling across accounts is unavailable per app notice; no VoIP/WebRTC/audio transfer evidence. | 1/1 | Continue Wave 1 (`PRO-020`, `PRO-022`, `PRO-023`) |
+| — | BETA-006 | — | `Screenshot verified` (account picker dialog & local call room) | `Panggilan` button in `Ruang Obrolan` opened account picker showing `Freelance`, `Agen 2`, `Agen 3`, `Agen 4`, and `Agen 5`. Local call room opened for `Freelance` with status **`"Uji lokal · tidak tersambung"`**, running local timer (`"0:02"`), explicit app message stating MuseHub has no voice-call path to the account and audio is not connected to `Freelance`, and `Akhiri` button present. **Scope limit:** voice calling across accounts is unavailable per app notice; no VoIP/WebRTC/audio transfer evidence. | 1/1 | — |
+| — | PRO-020 | — | `Screenshot verified` (3 screenshots: Analytics & Monitor) | Analytics & Monitor UI opened and displayed activity metrics. **Ringkasan:** Akun `5/5` aktif, dipin `0`, pernah dibuka `1`, sesi aktif `0/3`, sesi dibuka hari ini `3`, sesi dibuka 7 hari `3`. **Aktivitas 7 hari:** Sab–Kam `0`, Jum `3` (note: sesi dibuka per hari, bukan jumlah balasan). **Kerja tim:** Pesan di Ruang `2`, diteruskan antar-akun `0`, Relay menunggu/mengirim/gagal `0/0/0`, Broadcast selesai `0/0`, terkirim/gagal `0/0 dari 0`. **Ringkasan token (fitur Pro):** rata-rata & tertinggi belum terbaca, perlu perhatian `0`, akun belum terbaca `5`, sisa token belum terbaca (saran buka satu akun). **Monitor:** belum ada data token terbaca. **Scope limit:** calculation correctness, data source, persistence, and dynamic updates **not** verified; do **not** treat `5/5` aktif as 5 online accounts or label `0/3` aktif vs `3` dibuka as a bug without further testing; statistical & token accuracy **not** claimed verified. | 1/1 | Continue Wave 1 (`PRO-022`, `PRO-023`) |
 
 ---
 
@@ -93,4 +94,5 @@
 | Batch 3 | 2026-12-25 | `BASE-003` (`PARTIAL`) | Online/offline dashboards `Screenshot verified`; cold-start offline & clickable menus `User observed`. Network-dependent internal functions not verified offline. | `38df219` |
 | Batch 4 | 2026-12-25 | `PRO-017` (`PARTIAL`) | Settings sections `Screenshot verified`; Auto Approve Broadcast/Task Chain controls not found (`User observed`); defaults `false`/`false` supported by `Static code evidence` (`S1-E2`). Not yet UI/runtime verified. | `681c167` |
 | Batch 5 | 2026-12-25 | `SUP-003` (`PARTIAL`) | `Keputusan` page & empty state (`0` waiting) `Screenshot verified`. Approve/reject workflow **not** tested (no pending request). | `a68611d` |
-| Batch 6 | 2026-12-25 | `BETA-006` (`PARTIAL`) | Account picker dialog & local call room (`"Uji lokal · tidak tersambung"`, `"0:02"`) `Screenshot verified`. No voice-call path or VoIP/WebRTC audio transfer. | *This commit* |
+| Batch 6 | 2026-12-25 | `BETA-006` (`PARTIAL`) | Account picker dialog & local call room (`"Uji lokal · tidak tersambung"`, `"0:02"`) `Screenshot verified`. No voice-call path or VoIP/WebRTC audio transfer. | `e0ec513` |
+| Batch 7 | 2026-12-25 | `PRO-020` (`PARTIAL`) | 3 screenshots of Analytics & Monitor (`Screenshot verified`). Metrics displayed; calculation correctness, data source, persistence, dynamic updates, and token accuracy **not** verified. | *This commit* |

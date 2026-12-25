@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-25 (UTC)  
 **Target build:** `MuseHub-Android-v3.7.0.apk` (SHA-256 `1b9532c8...51694f` verified in `S1-E1`)  
-**Runtime evidence collected so far:** **`1` `PASS` (`EV-002` / `BASE-002`, visible permissions only), `5` `PARTIAL` (`EV-001` / `BASE-001`, `EV-003` / `BASE-003`, `EV-027` / `PRO-017`, `EV-004` / `SUP-003`, `EV-043` / `BETA-006`)**, `0` `FAIL`, `0` `BLOCKED`, `44` `NOT RUN`. *(No test marked `Runtime verified` for all internal functions.)*
+**Runtime evidence collected so far:** **`1` `PASS` (`EV-002` / `BASE-002`, visible permissions only), `6` `PARTIAL` (`EV-001` / `BASE-001`, `EV-003` / `BASE-003`, `EV-027` / `PRO-017`, `EV-004` / `SUP-003`, `EV-043` / `BETA-006`, `EV-032` / `PRO-020`)**, `0` `FAIL`, `0` `BLOCKED`, `43` `NOT RUN`. *(No test marked `Runtime verified` for all internal functions.)*
 
 ---
 
@@ -55,7 +55,7 @@
 | EV-029 | PRO-019 | I | — | — | — | **NOT RUN** | — | — | *Pending* | — |
 | EV-030 | PRO-011 | J | — | — | — | **NOT RUN** | `Static code evidence` only | 213 catalogue vs 214 `.md` (extra `remotion.md`) | *Pending* | — |
 | EV-031 | PRO-012 | J | — | — | — | **NOT RUN** | `Static code evidence` only | 8 `paket-skill/*.md` assets | *Pending* | — |
-| EV-032 | PRO-020 | K | — | — | — | **NOT RUN** | `Static code evidence` only | `StatistikTim` local-only (`capHangat=3`) | *Pending* | — |
+| EV-032 | PRO-020 | K | 2026-12-25 | Xiaomi C65 / Android 15 / RAM `6 GB` / MuseHub `3.7.0` | *TBD* | **`PARTIAL`** | **`Screenshot verified`** (3 screenshots: Analytics & Monitor) | `StatistikTim` local-only (`capHangat=3`) (`S1-E2`) | **Ringkasan:** Akun `5/5` aktif, dipin `0`, pernah dibuka `1`, sesi aktif `0/3`, sesi dibuka hari ini `3`, sesi dibuka 7 hari `3`. **Aktivitas 7 hari:** Sab–Kam `0`, Jum `3` (keterangan aplikasi: sesi dibuka per hari, bukan jumlah balasan). **Kerja tim:** Pesan di Ruang `2`, diteruskan antar-akun `0`, Relay menunggu/mengirim/gagal `0/0/0`, Broadcast selesai `0/0`, terkirim/gagal `0/0 dari 0`. **Ringkasan token (fitur Pro):** rata-rata & tertinggi belum terbaca, perlu perhatian `0`, akun belum terbaca `5`, sisa token belum terbaca (saran buka satu akun). **Monitor:** belum ada data token terbaca. **Scope limit:** calculation correctness, data source, persistence, dynamic updates, and statistical/token accuracy **not** verified; do **not** treat `5/5` aktif as 5 online accounts or label `0/3` aktif vs `3` dibuka as a bug before further testing. | User-provided 3 screenshots: Analytics & Monitor (not committed to Git) |
 | EV-033 | PRO-021 | K | — | — | — | **NOT RUN** | `Static code evidence` only | `Kuota.TotalAdditional` tracks unread honestly | *Pending* | — |
 | EV-034 | PRO-022 | K | — | — | — | **NOT RUN** | `Static code evidence` only | DEX string `"Free: up to 3 ("` | *Pending* | — |
 | EV-035 | PRO-023 | K | — | — | — | **NOT RUN** | — | — | *Pending* | — |
