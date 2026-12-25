@@ -48,7 +48,25 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run Gradle checks, unit tests, and assembleDebug
-        run: ./gradlew check assembleDebug --no-daemon --stacktrace
+        run: ./gradlew check test assembleDebug --no-daemon --stacktrace
+
+      - name: Print unit test summary
+        if: always()
+        run: |
+          python3 - <<'EOF'
+          import pathlib, xml.etree.ElementTree as ET
+          total_tests = total_fail = total_err = 0
+          for p in sorted(pathlib.Path('.').glob('*/build/test-results/**/*.xml')):
+              root = ET.parse(p).getroot()
+              tests = int(root.attrib.get('tests', 0))
+              failures = int(root.attrib.get('failures', 0))
+              errors = int(root.attrib.get('errors', 0))
+              total_tests += tests
+              total_fail += failures
+              total_err += errors
+              print(f"{p}: tests={tests}, failures={failures}, errors={errors}")
+          print(f"TOTAL: tests={total_tests}, failures={total_fail}, errors={total_err}")
+          EOF
 
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
