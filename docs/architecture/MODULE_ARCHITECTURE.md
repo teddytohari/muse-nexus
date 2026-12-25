@@ -31,20 +31,22 @@ muse-nexus/
     workflows/                 # CI: gradle check, assembleDebug, secret scan
 ```
 
-> **Catatan:** Selama Stage 2, direktori kode (`core-*`, `provider-adapters`, `app-android`) **belum dibuat** sampai pengguna menyetujui rancangan ini.
+> **Catatan Status:** Direktori scaffold modul (`core-*`, `provider-adapters`, `app-android`) telah dibuat pada **Batch 0** (`dev/batch-0-scaffold`); implementasi logika bisnis, vault, database, dan provider adapter belum dimulai.
 
 ---
 
 ## 2. Grafik Ketergantungan Antar-Modul
 
+Sesuai `build.gradle.kts` aktual pada Batch 0:
+
 ```mermaid
 flowchart TD
     APP[":app-android"]
-    RT[":core-runtime"]
-    ADAPT[":provider-adapters"]
-    DATA[":core-data"]
-    SEC[":core-security"]
-    DOM[":core-domain"]
+    RT[":core-runtime (JVM)"]
+    ADAPT[":provider-adapters (JVM)"]
+    DATA[":core-data (Android)"]
+    SEC[":core-security (Android)"]
+    DOM[":core-domain (JVM)"]
 
     APP --> RT
     APP --> DATA
@@ -53,11 +55,9 @@ flowchart TD
     APP --> DOM
 
     RT --> DOM
-    RT --> DATA
     RT --> ADAPT
 
     ADAPT --> DOM
-    ADAPT --> SEC
     DATA --> DOM
     DATA --> SEC
     SEC --> DOM
@@ -65,10 +65,12 @@ flowchart TD
 
 ### Aturan Ketergantungan Ketat (Enforced by Gradle)
 1. `:core-domain` **tidak boleh** bergantung pada modul lain atau Android SDK.
-2. `:provider-adapters` **tidak boleh** bergantung pada `:core-data` atau `:app-android` (provider terisolasi dari DB & UI).
-3. `:core-data` **tidak boleh** bergantung pada `:provider-adapters` atau `:app-android`.
-4. `:core-security` menyediakan interface `SecretVault` (dideklarasikan di `:core-domain`) sehingga adapter dan repository tidak perlu mengetahui detail Android Keystore saat unit test di JVM.
-5. `:app-android` hanya menjadi *composition root* (manual DI / Hilt — lihat keputusan di §4) dan lapisan presentasi Compose.
+2. Modul pure Kotlin JVM (`:core-domain`, `:provider-adapters`, `:core-runtime`) **tidak boleh** bergantung pada modul Android library (`:core-security`, `:core-data`) agar seluruh logika inti & adapter tetap testable di JVM.
+3. `:provider-adapters` hanya bergantung pada `:core-domain` (terisolasi dari `:core-security`, `:core-data`, dan `:app-android`).
+4. `:core-runtime` hanya bergantung pada `:core-domain` dan `:provider-adapters` (mengakses repository & vault lewat interface di `:core-domain`).
+5. `:core-data` bergantung pada `:core-domain` dan `:core-security`; **tidak boleh** bergantung pada `:provider-adapters`, `:core-runtime`, atau `:app-android`.
+6. `:core-security` mengimplementasikan interface `SecretVault` (dideklarasikan di `:core-domain`) dan hanya bergantung pada `:core-domain`.
+7. `:app-android` menjadi *composition root* (manual DI `AppContainer`) yang menyambungkan implementasi Android (`:core-security`, `:core-data`) ke kontrak JVM (`:core-domain`, `:provider-adapters`, `:core-runtime`) serta lapisan presentasi Compose.
 
 ---
 
@@ -76,12 +78,12 @@ flowchart TD
 
 | Modul | Jenis | Tanggung Jawab Utama | Batasan (Tidak Boleh Ada) |
 |---|---|---|---|
-| `:core-domain` | Kotlin JVM Library | Entity & Value Objects, `ProviderAdapter` contract, `ProviderCapabilities`, `StreamEvent`, `NormalizedProviderError`, `SecretVault` interface, `TaskChainStateMachine`, `HandoffBuilder`, `RedactionPolicy`, `UsageSource`, `DecisionPolicy`. | Import `android.*`, OkHttp, Room, Compose, hardcoded API key. |
+| `:core-domain` | Kotlin JVM Library | Entity & Value Objects, `ProviderAdapter` contract, `ProviderCapabilities`, `StreamEvent`, `NormalizedProviderError`, `SecretVault` interface, repository interfaces, `TaskChainStateMachine`, `HandoffBuilder`, `RedactionPolicy`, `UsageSource`, `DecisionPolicy`. | Import `android.*`, OkHttp, Room, Compose, hardcoded API key. |
 | `:core-security` | Android Library | `AndroidKeystoreSecretVault`, enkripsi AES-256-GCM lokal, `RedactingLogger` implementation, validator skema URL/cleartext opt-in. | Log plaintext secret, hardcode passphrase/salt statis, storage kredensial di `SharedPreferences` biasa. |
 | `:core-data` | Android Library | Skema Room (`NexusDatabase`), DAOs, migrasi eksplisit, `DataStore` preferensi non-secret, repository impl, `SettingsExporter`/`SettingsImporter` (non-secret JSON berversi), `ConversationExporter`. | Pemanggilan HTTP ke provider, penyertaan API key dalam export, fallback destructive migration di release. |
-| `:provider-adapters` | Kotlin JVM Library (dengan OkHttp) | `SseLineParser`, `HttpClientFactory` (timeout + redirect guard + redaction interceptor), `ProviderRegistryImpl`, adapter per provider (satu package per provider), `ProviderConformanceSuite` (test fixture berbasis `MockWebServer`). | Logika UI, penyimpanan DB langsung, *fake response* di source set `main` (hanya di `test`). |
-| `:core-runtime` | Kotlin JVM / Coroutines | `ResourceBudgetScheduler` (`Semaphore` + hook memory pressure), `ChatExecutionService`, `BroadcastExecutor`, `TaskChainExecutor`, `StartupRecoveryCoordinator` (tandai `RUNNING` → `INTERRUPTED` saat restart). | Direct Android `Context` (gunakan abstraksi `MemoryPressureSource` agar testable di JVM). |
-| `:app-android` | Android Application | `NexusApplication`, DI wiring, `MainActivity`, Navigation Compose, Material 3 theme, 4 area layar utama + detail modal, `ComponentCallbacks2` adapter → `MemoryPressureSource`, `res/values` + `res/values-in`. | Business logic berat di `@Composable`, pemanggilan jaringan langsung dari ViewModel tanpa orchestrator. |
+| `:provider-adapters` | Kotlin JVM Library (dengan OkHttp) | `SseLineParser`, `HttpClientFactory` (timeout + redirect guard + redaction interceptor), `ProviderRegistryImpl`, adapter per provider (satu package per provider), `ProviderConformanceSuite` (test fixture berbasis `MockWebServer`). | Import `android.*`, dependensi ke `:core-security`/`:core-data`, logika UI, *fake response* di source set `main` (hanya di `test`). |
+| `:core-runtime` | Kotlin JVM / Coroutines | `ResourceBudgetScheduler` (`Semaphore` + hook memory pressure), `ChatExecutionService`, `BroadcastExecutor`, `TaskChainExecutor`, `StartupRecoveryCoordinator` (tandai `RUNNING` → `INTERRUPTED` saat restart). | Direct Android `Context` atau dependensi ke `:core-data`/`:core-security` (gunakan interface di `:core-domain` agar testable di JVM). |
+| `:app-android` | Android Application | `NexusApplication`, DI wiring (`AppContainer`), `MainActivity`, Navigation Compose, Material 3 theme, 4 area layar utama + detail modal, `ComponentCallbacks2` adapter → `MemoryPressureSource`, `res/values` (ID default) + `res/values-en` (EN). | Business logic berat di `@Composable`, pemanggilan jaringan langsung dari ViewModel tanpa orchestrator. |
 
 ---
 
