@@ -7,7 +7,12 @@ sealed class SecretVaultException(message: String, cause: Throwable? = null) : R
 class SecretNotFoundException(val credentialRef: CredentialRef) :
     SecretVaultException("Secret not found for alias '${credentialRef.value}'")
 
-class VaultOperationException(message: String, cause: Throwable? = null) :
+/**
+ * Open base error for vault infrastructure failures so platform modules (e.g., `:core-security`)
+ * can declare specific subtypes such as key-invalidation errors.
+ * Subclasses must never include raw secret material in messages, causes, or `toString()`.
+ */
+open class VaultOperationException(message: String, cause: Throwable? = null) :
     SecretVaultException(message, cause)
 
 /**

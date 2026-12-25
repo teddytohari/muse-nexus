@@ -218,6 +218,18 @@ class AesGcmSecretVaultTest {
     }
 
     @Test
+    fun vaultKeyInvalidatedExceptionIsRecognizedAsVaultOperationException() {
+        val cause = IllegalStateException("keystore state changed")
+        val exception: Throwable = VaultKeyInvalidatedException("Master vault key was permanently invalidated", cause)
+
+        assertTrue(exception is VaultKeyInvalidatedException)
+        assertTrue(exception is VaultOperationException)
+        assertTrue(exception is id.musenexus.domain.security.SecretVaultException)
+        assertEquals("Master vault key was permanently invalidated", exception.message)
+        assertEquals(cause, exception.cause)
+    }
+
+    @Test
     fun emptySecretRejectedAndRedactingLoggerScrubsSecrets() = runTest {
         val vault = buildVault(FakeKeyProvider(generateTestAesKey()))
         val ref = CredentialRef("empty_ref")
