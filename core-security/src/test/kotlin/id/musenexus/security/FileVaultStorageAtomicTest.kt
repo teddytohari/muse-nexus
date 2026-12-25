@@ -66,7 +66,6 @@ class FileVaultStorageAtomicTest {
             }
 
             override fun atomicMove(source: File, target: File) = NioVaultFileOps.atomicMove(source, target)
-            override fun replaceMove(source: File, target: File) = NioVaultFileOps.replaceMove(source, target)
         }
 
         val failingStorage = FileVaultStorage(tempDir, failingOps)
@@ -97,10 +96,6 @@ class FileVaultStorageAtomicTest {
                 targetStillExistedWhenMoveAttempted = target.exists()
                 throw IOException("simulated move failure")
             }
-
-            override fun replaceMove(source: File, target: File) {
-                throw AssertionError("replaceMove must not run for generic IOException")
-            }
         }
 
         val failingStorage = FileVaultStorage(tempDir, failingMoveOps)
@@ -112,17 +107,17 @@ class FileVaultStorageAtomicTest {
     }
 
     @Test
-    fun atomicMoveUnsupportedFallsBackToNonDeletingReplaceMoveAndCleansUpTempFile() {
-        val ref = CredentialRef("atomic_fallback_ref")
+    fun atomicMoveUnsupportedFailsExplicitlyPreservesOldAndCleansUpTempFile() {
+        val ref = CredentialRef("atomic_unsupported_ref")
         val oldCipher = byteArrayOf(1, 3, 5, 7)
         val newCipher = byteArrayOf(2, 4, 6, 8)
 
         val initialStorage = FileVaultStorage(tempDir)
         initialStorage.writeCiphertext(ref, oldCipher)
 
-        var fallbackCalled = false
-        var targetPresentBeforeFallback = false
-        val fallbackOps = object : VaultFileOps {
+        var moveAttempts = 0
+        var targetPresentAtMove = false
+        val unsupportedOps = object : VaultFileOps {
             override fun createTempFile(baseDir: File, prefix: String): File =
                 NioVaultFileOps.createTempFile(baseDir, prefix)
 
@@ -130,35 +125,36 @@ class FileVaultStorageAtomicTest {
                 NioVaultFileOps.writeAndSync(file, data)
 
             override fun atomicMove(source: File, target: File) {
+                moveAttempts++
+                targetPresentAtMove = target.exists()
                 throw AtomicMoveNotSupportedException(source.path, target.path, "not supported")
-            }
-
-            override fun replaceMove(source: File, target: File) {
-                fallbackCalled = true
-                targetPresentBeforeFallback = target.exists()
-                NioVaultFileOps.replaceMove(source, target)
             }
         }
 
-        val storage = FileVaultStorage(tempDir, fallbackOps)
-        storage.writeCiphertext(ref, newCipher)
+        val storage = FileVaultStorage(tempDir, unsupportedOps)
+        val ex = try {
+            storage.writeCiphertext(ref, newCipher)
+            throw AssertionError("Expected VaultOperationException")
+        } catch (e: VaultOperationException) {
+            e
+        }
 
-        assertTrue(fallbackCalled)
-        assertTrue(targetPresentBeforeFallback)
-        assertArrayEquals(newCipher, storage.readCiphertext(ref))
+        assertEquals(1, moveAttempts) // no second (non-atomic) replacement attempt
+        assertTrue(targetPresentAtMove)
+        assertTrue(ex.cause is AtomicMoveNotSupportedException)
+        assertTrue(ex.message.orEmpty().contains("not supported"))
+        assertFalse(ex.message.orEmpty().contains(tempDir.path))
+        assertArrayEquals(oldCipher, initialStorage.readCiphertext(ref))
         assertTrue(remainingTempFiles().isEmpty())
     }
 
     @Test
-    fun fallbackReplaceMoveFailurePreservesOldCiphertextAndCleansUpTempFile() {
-        val ref = CredentialRef("atomic_fallback_fail_ref")
-        val oldCipher = byteArrayOf(12, 34, 56, 78)
-        val newCipher = byteArrayOf(87, 65, 43, 21)
-
+    fun atomicMoveUnsupportedForFingerprintPreservesOldAndCleansUp() {
+        val ref = CredentialRef("atomic_unsupported_fp_ref")
         val initialStorage = FileVaultStorage(tempDir)
-        initialStorage.writeCiphertext(ref, oldCipher)
+        initialStorage.writeFingerprint(ref, "••••1111")
 
-        val failingFallbackOps = object : VaultFileOps {
+        val unsupportedOps = object : VaultFileOps {
             override fun createTempFile(baseDir: File, prefix: String): File =
                 NioVaultFileOps.createTempFile(baseDir, prefix)
 
@@ -168,18 +164,17 @@ class FileVaultStorageAtomicTest {
             override fun atomicMove(source: File, target: File) {
                 throw AtomicMoveNotSupportedException(source.path, target.path, "not supported")
             }
-
-            override fun replaceMove(source: File, target: File) {
-                assertTrue(target.exists())
-                throw IOException("simulated fallback rename failure")
-            }
         }
 
-        val storage = FileVaultStorage(tempDir, failingFallbackOps)
-        assertThrowsVaultOp { storage.writeCiphertext(ref, newCipher) }
-
-        assertArrayEquals(oldCipher, initialStorage.readCiphertext(ref))
+        assertThrowsVaultOp { FileVaultStorage(tempDir, unsupportedOps).writeFingerprint(ref, "••••2222") }
+        assertEquals("••••1111", initialStorage.readFingerprint(ref))
         assertTrue(remainingTempFiles().isEmpty())
+    }
+
+    @Test
+    fun vaultFileOpsExposesNoNonAtomicReplaceOperation() {
+        val names = VaultFileOps::class.java.declaredMethods.map { it.name }.toSet()
+        assertEquals(setOf("createTempFile", "writeAndSync", "atomicMove"), names)
     }
 
     @Test

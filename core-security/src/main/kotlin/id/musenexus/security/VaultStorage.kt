@@ -22,13 +22,20 @@ internal interface VaultFileOps {
     fun createTempFile(baseDir: File, prefix: String): File
     fun writeAndSync(file: File, data: ByteArray)
     fun atomicMove(source: File, target: File)
-    fun replaceMove(source: File, target: File)
 }
 
 /**
  * Default API 26+ (`java.nio.file`) filesystem implementation.
- * Syncs the temp file before moving it within the same directory so the target file
- * is never deleted prior to the new file being ready.
+ *
+ * The temp file contents are fsync'ed, then moved over the target with
+ * `ATOMIC_MOVE + REPLACE_EXISTING` within the same directory. There is intentionally NO
+ * non-atomic fallback: if the filesystem rejects an atomic move the write fails explicitly.
+ *
+ * Limitation: the parent directory is NOT fsync'ed after the rename. `java.nio` offers no
+ * portable way to fsync a directory on Android API 26 (`android.system.Os` is Android-only and
+ * not unit-testable on the JVM). Hence the rename's metadata durability across sudden power
+ * loss is not guaranteed; after such an event either the old or the new file may be observed.
+ * No absolute durability claim is made.
  */
 internal object NioVaultFileOps : VaultFileOps {
     override fun createTempFile(baseDir: File, prefix: String): File =
@@ -47,14 +54,6 @@ internal object NioVaultFileOps : VaultFileOps {
             source.toPath(),
             target.toPath(),
             StandardCopyOption.ATOMIC_MOVE,
-            StandardCopyOption.REPLACE_EXISTING
-        )
-    }
-
-    override fun replaceMove(source: File, target: File) {
-        Files.move(
-            source.toPath(),
-            target.toPath(),
             StandardCopyOption.REPLACE_EXISTING
         )
     }
@@ -123,14 +122,15 @@ internal class FileVaultStorage(
         try {
             temp = fileOps.createTempFile(baseDir, "${target.name}.")
             fileOps.writeAndSync(temp, data)
-            try {
-                fileOps.atomicMove(temp, target)
-            } catch (_: AtomicMoveNotSupportedException) {
-                // Keep the existing target untouched until REPLACE_EXISTING rename succeeds.
-                fileOps.replaceMove(temp, target)
-            }
+            fileOps.atomicMove(temp, target)
         } catch (ex: VaultOperationException) {
             throw ex
+        } catch (ex: AtomicMoveNotSupportedException) {
+            // Never fall back to a non-atomic replace; the target is left untouched.
+            throw VaultOperationException(
+                "Atomic file replacement is not supported by this filesystem; credential was not modified",
+                ex
+            )
         } catch (ex: Exception) {
             throw VaultOperationException("Failed to write vault file atomically", ex)
         } finally {
