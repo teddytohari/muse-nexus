@@ -3,6 +3,7 @@ package id.musenexus.adapters
 import id.musenexus.adapters.openai.OpenAiProviderAdapter
 import id.musenexus.domain.model.ChatMessage
 import id.musenexus.domain.model.CredentialRef
+import id.musenexus.domain.model.FinishReason
 import id.musenexus.domain.model.IdempotencyKey
 import id.musenexus.domain.model.MessageRole
 import id.musenexus.domain.model.ModelId
