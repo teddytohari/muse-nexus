@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-25 (UTC)  
 **Target build:** `MuseHub-Android-v3.7.0.apk` (installed on single Android phone)  
-**Execution status:** **`1` `PASS` (`BASE-002`, visible permissions only), `10` `PARTIAL` (`BASE-001`, `BASE-003`, `PRO-001`, `PRO-011`, `PRO-017`, `SUP-003`, `BETA-006`, `PRO-020`, `PRO-022`, `PRO-023`), `0` `FAIL`, `0` `BLOCKED`, `39` `NOT RUN`** (zero unverified claims; no other test altered).  
+**Execution status:** **`1` `PASS` (`BASE-002`, visible permissions only), `11` `PARTIAL` (`BASE-001`, `BASE-003`, `PRO-001`, `PRO-010`, `PRO-011`, `PRO-017`, `SUP-003`, `BETA-006`, `PRO-020`, `PRO-022`, `PRO-023`), `0` `FAIL`, `0` `BLOCKED`, `38` `NOT RUN`** (zero unverified claims; no other test altered).  
 **ID consistency:** Reuses `PRO-001`–`PRO-028`, `SUP-001`–`SUP-004`, and `BETA-001`–`BETA-006` verbatim from existing matrices; adds `BASE-*`, `SLOT-*`, `VAULT-*`, `BC-*`, `SEC-*`, `PERF-*` only for new mobile-only gaps.
 
 ## Prerequisite Tags
@@ -72,7 +72,7 @@
 ## H. Skill Transfer
 | ID | Req | Sev | Test | Phone Steps (No ADB) | Expected Result | Evidence Needed | Status |
 |---|---|---|---|---|---|---|---|
-| PRO-010 | `[1-HP]` *(Pro part: `[1-HP + Pro]`)* | S1 | Free refusal & Pro honesty | On Free: tap Skill Transfer on Pro skill → read dialog. *(If Pro)* send benign skill to own 2nd account → inspect message text | Free states skill was **not** sent; Pro message explicitly notes *"No skill files are attached"* & UI does not falsely claim installed | Screenshots | **NOT RUN** |
+| PRO-010 | `[1-HP]` *(Pro part: `[1-HP + Pro]`)* | S1 | Free refusal & Pro honesty | On Free: tap Skill Transfer on Pro skill → read dialog. *(If Pro)* send benign skill to own 2nd account → inspect message text | Free states skill was **not** sent; Pro message explicitly notes *"No skill files are attached"* & UI does not falsely claim installed | Screenshots | **`PARTIAL`** *(`Screenshot verified` on Xiaomi C65 / Android 15 / MuseHub `3.7.0`: selected Pro skill **`"AI Motion Studio"`** from **Video & Motion**. Dialog displayed **`"Skill ini belum terkirim ke akun mana pun."`**, stated `AI Motion Studio` is part of the Pro package, listed 5 installable Free skills (`Humanizer`, `Antislop`, `Brainstorming`, `Copywriting`, `Bikin Space`), asked user to activate Pro to install, and provided **`"Batal"`** & **`"Buka Pengaturan"`**. **Subtest assessment:** Pro skill identification `PASS`; Free transfer/install denial `PASS`; Honest non-transfer message `PASS`; Actual Pro transfer between accounts `NOT RUN`. Do **not** claim transfer succeeded or license bypass was tested.)* |
 
 ## I. Auto Approve
 | ID | Req | Sev | Test | Phone Steps (No ADB) | Expected Result | Evidence Needed | Status |
