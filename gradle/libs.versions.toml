@@ -10,6 +10,7 @@ composeBom = "2024.12.01"
 androidxCoreKtx = "1.15.0"
 androidxActivityCompose = "1.9.3"
 androidxLifecycle = "2.8.7"
+okhttp = "4.12.0"
 junit4 = "4.13.2"
 robolectric = "4.13"
 androidxTestCore = "1.6.1"
@@ -42,6 +43,9 @@ androidx-compose-ui-graphics = { group = "androidx.compose.ui", name = "ui-graph
 androidx-compose-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
 androidx-compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
+
+okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
+okhttp-mockwebserver = { group = "com.squareup.okhttp3", name = "mockwebserver", version.ref = "okhttp" }
 
 junit4 = { group = "junit", name = "junit", version.ref = "junit4" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
