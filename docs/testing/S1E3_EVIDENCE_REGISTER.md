@@ -1,0 +1,76 @@
+# MUSE NEXUS — S1-E3 Mobile Evidence Register
+
+**Last updated:** 2026-12-25 (UTC)  
+**Target build:** `MuseHub-Android-v3.7.0.apk` (SHA-256 `1b9532c8...51694f` verified in `S1-E1`)  
+**Runtime evidence collected so far:** **`0` items** (all tests `NOT RUN`).
+
+---
+
+## 1. Evidence Taxonomy (Strict Separation)
+
+| Label | Definition | Can prove `Runtime verified`? |
+|---|---|---|
+| **`Static code evidence`** | Proven from `S1-E1`/`S1-E2` APK manifest, DEX, JADX `1.5.7`, or `dexdump` bytecode | **NO** — never counts as runtime proof |
+| **`User observed`** | Tester manually ran the test on phone and described exact observed behavior | Partial (supports finding; stronger with screenshot) |
+| **`Screenshot verified`** | Redacted screenshot or screen recording directly confirms UI state/message | Yes (visual proof of UI behavior) |
+| **`Log verified`** | Sanitized error text, app diagnostics snippet, or Android crash dialog text *(no ADB/logcat required)* | Yes (for error/crash claims) |
+| **`Runtime verified`** | Executed on running MuseHub v3.7.0 with `User observed` **+** matching `Screenshot verified` or `Log verified` | **YES** |
+
+> **Privacy rule:** Do **not** commit unredacted screenshots containing emails, API keys, license keys, pairing tokens, session cookies, or public IP addresses to GitHub (especially while `teddytohari/muse-nexus` is `PUBLIC`). Record sanitized summaries and safe filenames/hashes here.
+
+---
+
+## 2. Runtime Evidence Register (Pre-Seeded — Awaiting User Execution)
+
+| EvID | Test ID | Suite | Date (WIB) | Device / Android / WebView | Tier | Status | Evidence Level | Static Context (NOT runtime proof) | User Actual Result Summary | Redacted Artifact Ref |
+|---|---|---|---|---|---|---|---|---|---|---|
+| EV-001 | BASE-001 | A | — | — | — | **NOT RUN** | `Static code evidence` only | Manifest `v3.7.0` (`versionCode=71`, minSdk 28, targetSdk 34) | *Pending* | — |
+| EV-002 | BASE-002 | A | — | — | — | **NOT RUN** | `Static code evidence` only | 7 permissions declared incl. `REQUEST_INSTALL_PACKAGES` | *Pending* | — |
+| EV-003 | BASE-003 | A | — | — | — | **NOT RUN** | — | — | *Pending* | — |
+| EV-004 | SUP-003 | A | — | — | — | **NOT RUN** | `Static code evidence` only | Starter kit notes Decisions non-Pro | *Pending* | — |
+| EV-005 | PRO-001 | B | — | — | — | **NOT RUN** | `Static code evidence` only | `Lisensi.MAKS_FREE=5`, `MAKS_PRO=15` vs stale `"3 slots"` string | *Pending — critical Free 3 vs 5 check* | — |
+| EV-006 | SUP-001 | B | — | — | — | **NOT RUN** | `Static code evidence` only | 15 `:akun_slotN` processes + `setDataDirectorySuffix` | *Pending — S0 isolation check* | — |
+| EV-007 | SLOT-001 | B | — | — | — | **NOT RUN** | — | — | *Pending* | — |
+| EV-008 | PRO-013 | C | — | — | — | **NOT RUN** | `Static code evidence` only | `BankApiKey` Keystore AES-256-GCM; `samar()` masks last 4 | *Pending* | — |
+| EV-009 | VAULT-001 | C | — | — | — | **NOT RUN** | `Static code evidence` only | `BankApiKeyActivity.salinKunci()` sets `IS_SENSITIVE` (API 33+) | *Pending* | — |
+| EV-010 | PRO-014 | C | — | — | — | **NOT RUN** | — | — | *Pending* | — |
+| EV-011 | PRO-015 | C | — | — | — | **NOT RUN** | `Static code evidence` only | `BankApiKey.hapus()` removes entry (alias retained) | *Pending* | — |
+| EV-012 | PRO-016 | C | — | — | — | **NOT RUN** | `Static code evidence` only | `EksporImporKonfig` allowlist excludes secrets; `allowBackup=false` | *Pending* | — |
+| EV-013 | PRO-002 | D | — | — | — | **NOT RUN** | `Static code evidence` only | `MHUB1` ECDSA + `/v1/licenses/activate` | *Pending* | — |
+| EV-014 | PRO-003 | D | — | — | — | **NOT RUN** | `Static code evidence` only | `DICABUT_TTL_MS=21600000` (6 h) + `/v1/licenses/cek` | *Pending* | — |
+| EV-015 | PRO-004 | D | — | — | — | **NOT RUN** | `Static code evidence` only | No offline expiry TTL in `Preferensi.lisensi()` | *Pending* | — |
+| EV-016 | PRO-026 | D | — | — | — | **NOT RUN** | `Static code evidence` only | Default `maksDevice=3` (`Multi-Device`) | *Pending* | — |
+| EV-017 | PRO-005 | E | — | — | — | **NOT RUN** | `Static code evidence` only | `BroadcastJob` sequential, `TIMEOUT_SLOT_MS=120000` | *Pending* | — |
+| EV-018 | PRO-006 | E | — | — | — | **NOT RUN** | — | — | *Pending* | — |
+| EV-019 | BC-001 | E | — | — | — | **NOT RUN** | `Static code evidence` only | `BroadcastJob.MAX_TEXT=2000` silent `substring` | *Pending* | — |
+| EV-020 | PRO-024 | E | — | — | — | **NOT RUN** | `Static code evidence` only | `tandaiTerputus()` recovers stale `mengirim` | *Pending* | — |
+| EV-021 | PRO-007 | F | — | — | — | **NOT RUN** | `Static code evidence` only | `RantaiTugas` deterministic `pesanId`, 2s/4s poll | *Pending* | — |
+| EV-022 | PRO-008 | F | — | — | — | **NOT RUN** | `Static code evidence` only | `KerjaTim:116` truncates at 1,500 chars + `…(dipotong)` | *Pending* | — |
+| EV-023 | PRO-009 | F | — | — | — | **NOT RUN** | — | — | *Pending* | — |
+| EV-024 | PRO-025 | F | — | — | — | **NOT RUN** | `Static code evidence` only | `rantai.json` single atomic file | *Pending* | — |
+| EV-025 | SUP-002 | G | — | — | — | **NOT RUN** | `Static code evidence` only | `JadwalKirimReceiver` queues `antre-broadcast` (no auto-send) | *Pending* | — |
+| EV-026 | PRO-010 | H | — | — | — | **NOT RUN** | `Static code evidence` only | `TransferSkill.teksTransfer()` prompt-only (no `.md` file) | *Pending* | — |
+| EV-027 | PRO-017 | I | — | — | — | **NOT RUN** | `Static code evidence` only | `AutoApprove` defaults `false`/`false` | *Pending* | — |
+| EV-028 | PRO-018 | I | — | — | — | **NOT RUN** | `Static code evidence` only | Strictly 2 rules (`broadcast`, `rantai`) | *Pending* | — |
+| EV-029 | PRO-019 | I | — | — | — | **NOT RUN** | — | — | *Pending* | — |
+| EV-030 | PRO-011 | J | — | — | — | **NOT RUN** | `Static code evidence` only | 213 catalogue vs 214 `.md` (extra `remotion.md`) | *Pending* | — |
+| EV-031 | PRO-012 | J | — | — | — | **NOT RUN** | `Static code evidence` only | 8 `paket-skill/*.md` assets | *Pending* | — |
+| EV-032 | PRO-020 | K | — | — | — | **NOT RUN** | `Static code evidence` only | `StatistikTim` local-only (`capHangat=3`) | *Pending* | — |
+| EV-033 | PRO-021 | K | — | — | — | **NOT RUN** | `Static code evidence` only | `Kuota.TotalAdditional` tracks unread honestly | *Pending* | — |
+| EV-034 | PRO-022 | K | — | — | — | **NOT RUN** | `Static code evidence` only | DEX string `"Free: up to 3 ("` | *Pending* | — |
+| EV-035 | PRO-023 | K | — | — | — | **NOT RUN** | — | — | *Pending* | — |
+| EV-036 | PRO-027 | K | — | — | — | **NOT RUN** | `Static code evidence` only | `EksporImporKonfig` allowlist + ignores `KUNCI_SENSITIF` | *Pending* | — |
+| EV-037 | BETA-001 | L | — | — | — | **NOT RUN** | `Static code evidence` only | `AiLain` non-streaming REST (15s/60s timeout) | *Pending* | — |
+| EV-038 | BETA-002 | M | — | — | — | **NOT RUN** | `Static code evidence` only | `McpHub` custom REST (not MCP JSON-RPC) | *Pending* | — |
+| EV-039 | BETA-003 | N | — | — | — | **NOT RUN** | `Static code evidence` only | `Pairing` plaintext `bridge-token.txt`; relay worker | *Pending (`2-HP`)* | — |
+| EV-040 | BETA-004 | O | — | — | — | **NOT RUN** | `Static code evidence` only | `MesinVpn` + `libwg-go.so` (untested real peer) | *Pending (`1-HP + Server`)* | — |
+| EV-041 | SUP-004 | O | — | — | — | **NOT RUN** | `Static code evidence` only | `ProxyController` WebView vs `DownloadManager` | *Pending* | — |
+| EV-042 | BETA-005 | P | — | — | — | **NOT RUN** | `Static code evidence` only | `RuangActivity` local `.m4a` `MediaRecorder` | *Pending* | — |
+| EV-043 | BETA-006 | Q | — | — | — | **NOT RUN** | `Static code evidence` only | `PanggilanActivity` local timer placeholder | *Pending* | — |
+| EV-044 | SEC-001 | R | — | — | — | **NOT RUN** | — | — | *Pending* | — |
+| EV-045 | SEC-002 | R | — | — | — | **NOT RUN** | `Static code evidence` only | `onPermissionRequest` checks `hostMuse(origin)` | *Pending* | — |
+| EV-046 | SEC-003 | R | — | — | — | **NOT RUN** | `Static code evidence` only | `HubBridge` missing origin check (main + popup) | *Pending (`Lab/PC`)* | — |
+| EV-047 | PRO-028 | S | — | — | — | **NOT RUN** | `Static code evidence` only | 15 `:akun_slotN` processes | *Pending (Android Settings)* | — |
+| EV-048 | PERF-001 | S | — | — | — | **NOT RUN** | — | — | *Pending* | — |
+| EV-049 | PERF-002 | S | — | — | — | **NOT RUN** | — | — | *Pending* | — |
+| EV-050 | PERF-003 | S | — | — | — | **NOT RUN** | — | — | *Pending* | — |
