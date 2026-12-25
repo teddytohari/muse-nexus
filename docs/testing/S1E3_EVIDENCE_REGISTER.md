@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-25 (UTC)  
 **Target build:** `MuseHub-Android-v3.7.0.apk` (SHA-256 `1b9532c8...51694f` verified in `S1-E1`)  
-**Runtime evidence collected so far:** **`1` `PASS` (`EV-002` / `BASE-002`, visible permissions only), `4` `PARTIAL` (`EV-001` / `BASE-001`, `EV-003` / `BASE-003`, `EV-027` / `PRO-017`, `EV-004` / `SUP-003`)**, `0` `FAIL`, `0` `BLOCKED`, `45` `NOT RUN`. *(No test marked `Runtime verified` for all internal functions.)*
+**Runtime evidence collected so far:** **`1` `PASS` (`EV-002` / `BASE-002`, visible permissions only), `5` `PARTIAL` (`EV-001` / `BASE-001`, `EV-003` / `BASE-003`, `EV-027` / `PRO-017`, `EV-004` / `SUP-003`, `EV-043` / `BETA-006`)**, `0` `FAIL`, `0` `BLOCKED`, `44` `NOT RUN`. *(No test marked `Runtime verified` for all internal functions.)*
 
 ---
 
@@ -66,7 +66,7 @@
 | EV-040 | BETA-004 | O | — | — | — | **NOT RUN** | `Static code evidence` only | `MesinVpn` + `libwg-go.so` (untested real peer) | *Pending (`1-HP + Server`)* | — |
 | EV-041 | SUP-004 | O | — | — | — | **NOT RUN** | `Static code evidence` only | `ProxyController` WebView vs `DownloadManager` | *Pending* | — |
 | EV-042 | BETA-005 | P | — | — | — | **NOT RUN** | `Static code evidence` only | `RuangActivity` local `.m4a` `MediaRecorder` | *Pending* | — |
-| EV-043 | BETA-006 | Q | — | — | — | **NOT RUN** | `Static code evidence` only | `PanggilanActivity` local timer placeholder | *Pending* | — |
+| EV-043 | BETA-006 | Q | 2026-12-25 | Xiaomi C65 / Android 15 / MuseHub `3.7.0` | *TBD* | **`PARTIAL`** | **`Screenshot verified`** (account picker dialog & local call room) | `PanggilanActivity` local timer placeholder (`S1-E2`) | `Panggilan` button in `Ruang Obrolan` opened account picker displaying `Freelance`, `Agen 2`, `Agen 3`, `Agen 4`, `Agen 5`. Local call room opened for `Freelance` showing `"Uji lokal · tidak tersambung"`, running local timer (`"0:02"`), explicit app message stating MuseHub has no voice-call path to the account and audio is not connected to `Freelance`, and `Akhiri` button. **Scope limit:** no cross-account voice call, no VoIP/WebRTC connection, no audio transfer evidence; no root-cause speculation. | User-provided screenshots: account picker dialog + local call room (not committed to Git) |
 | EV-044 | SEC-001 | R | — | — | — | **NOT RUN** | — | — | *Pending* | — |
 | EV-045 | SEC-002 | R | — | — | — | **NOT RUN** | `Static code evidence` only | `onPermissionRequest` checks `hostMuse(origin)` | *Pending* | — |
 | EV-046 | SEC-003 | R | — | — | — | **NOT RUN** | `Static code evidence` only | `HubBridge` missing origin check (main + popup) | *Pending (`Lab/PC`)* | — |

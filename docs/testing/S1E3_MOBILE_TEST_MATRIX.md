@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-25 (UTC)  
 **Target build:** `MuseHub-Android-v3.7.0.apk` (installed on single Android phone)  
-**Execution status:** **`1` `PASS` (`BASE-002`, visible permissions only), `4` `PARTIAL` (`BASE-001`, `BASE-003`, `PRO-017`, `SUP-003`), `0` `FAIL`, `0` `BLOCKED`, `45` `NOT RUN`** (zero unverified claims; no other test altered).  
+**Execution status:** **`1` `PASS` (`BASE-002`, visible permissions only), `5` `PARTIAL` (`BASE-001`, `BASE-003`, `PRO-017`, `SUP-003`, `BETA-006`), `0` `FAIL`, `0` `BLOCKED`, `44` `NOT RUN`** (zero unverified claims; no other test altered).  
 **ID consistency:** Reuses `PRO-001`–`PRO-028`, `SUP-001`–`SUP-004`, and `BETA-001`–`BETA-006` verbatim from existing matrices; adds `BASE-*`, `SLOT-*`, `VAULT-*`, `BC-*`, `SEC-*`, `PERF-*` only for new mobile-only gaps.
 
 ## Prerequisite Tags
@@ -125,7 +125,7 @@
 ## Q. Calls (`BETA-006`)
 | ID | Req | Sev | Test | Phone Steps (No ADB) | Expected Result | Evidence Needed | Status |
 |---|---|---|---|---|---|---|---|
-| BETA-006 | `[1-HP]` | S1 | Local placeholder room truthfulness | Open Calls on a test account → read UI banner & timer for 5 s → tap End → check `RuangObrolan` chat note | Matches S1-E2 (`PLACEHOLDER`/`UI ONLY`): clearly says `"Local test · not connected"` / no Muse voice path; writes text note on hangup | Screenshots | **NOT RUN** |
+| BETA-006 | `[1-HP]` | S1 | Local placeholder room truthfulness | Open Calls on a test account → read UI banner & timer for 5 s → tap End → check `RuangObrolan` chat note | Matches S1-E2 (`PLACEHOLDER`/`UI ONLY`): clearly says `"Local test · not connected"` / no Muse voice path; writes text note on hangup | Screenshots | **`PARTIAL`** *(`Screenshot verified` account picker dialog & local call room on Xiaomi C65 / Android 15 / MuseHub `3.7.0`: `Panggilan` in `Ruang Obrolan` showed picker with `Freelance`, `Agen 2`, `Agen 3`, `Agen 4`, `Agen 5`; local room opened for `Freelance` with `"Uji lokal · tidak tersambung"`, running timer `"0:02"`, explicit message that MuseHub has no voice-call path & audio is not connected to `Freelance`, and `Akhiri` button. Cross-account voice calling unavailable; no VoIP/WebRTC/audio transfer evidence.)* |
 
 ## R. WebView Security
 | ID | Req | Sev | Test | Phone Steps (No ADB) | Expected Result | Evidence Needed | Status |
