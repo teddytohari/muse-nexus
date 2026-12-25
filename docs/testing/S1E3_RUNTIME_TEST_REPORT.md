@@ -3,7 +3,7 @@
 **Last updated:** 2026-12-25 (UTC)  
 **Target build:** `MuseHub-Android-v3.7.0.apk`  
 **Execution environment:** Single Android phone (no PC, no ADB, no emulator)  
-**Report status:** **IN PROGRESS (Batch 1 received)** — **`1` `PARTIAL` (`BASE-001`), `49` `NOT RUN`, `0` `Runtime verified`.**
+**Report status:** **IN PROGRESS (Batch 2 received)** — **`1` `PASS` (`BASE-002`, visible permissions only), `1` `PARTIAL` (`BASE-001`), `0` `FAIL`, `0` `BLOCKED`, `48` `NOT RUN`.**
 
 ---
 
@@ -25,12 +25,13 @@
 | Metric | Count |
 |---|---:|
 | Total test cases in `S1E3_MOBILE_TEST_MATRIX.md` (Suites A–S) | **50** |
-| `PASS` (`Runtime verified`) | **0** |
+| `PASS` | **1** (`BASE-002` — `Screenshot verified`, visible permissions only) |
 | `FAIL` | **0** |
-| `PARTIAL` | **1** (`BASE-001`) |
+| `PARTIAL` | **1** (`BASE-001` — `Screenshot verified` storage + `User observed` device/SW) |
 | `BLOCKED` (awaiting license / key / 2nd phone / server / lab) | **0** *(pre-tagged in matrix; confirm during run)* |
-| `NOT RUN` | **49** |
+| `NOT RUN` | **48** |
 
+> **Consistency check:** `1 PASS + 0 FAIL + 1 PARTIAL + 0 BLOCKED + 48 NOT RUN = 50 total`.  
 > **Integrity rule:** Do **not** increment `PASS`, `FAIL`, or `Runtime verified` from static code analysis (`S1-E1`/`S1-E2`). Only update rows when the user supplies real phone observations/evidence (reviewed via ChatGPT → pasted to Antigravity).
 
 ---
@@ -39,7 +40,7 @@
 
 | Suite | Tests | Executed | Pass | Fail | Partial | Blocked | Not Run |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| A. Application Baseline | 4 | 1 | 0 | 0 | 1 | 0 | 3 |
+| A. Application Baseline | 4 | 2 | 1 | 0 | 1 | 0 | 2 |
 | B. Account Slots | 3 | 0 | 0 | 0 | 0 | 0 | 3 |
 | C. API Key Vault | 5 | 0 | 0 | 0 | 0 | 0 | 5 |
 | D. Pro License | 4 | 0 | 0 | 0 | 0 | 0 | 4 |
@@ -58,7 +59,7 @@
 | Q. Calls | 1 | 0 | 0 | 0 | 0 | 0 | 1 |
 | R. WebView Security | 3 | 0 | 0 | 0 | 0 | 0 | 3 |
 | S. Performance & Stability | 4 | 0 | 0 | 0 | 0 | 0 | 4 |
-| **Total** | **50** | **1** | **0** | **0** | **1** | **0** | **49** |
+| **Total** | **50** | **2** | **1** | **0** | **1** | **0** | **48** |
 
 ---
 
@@ -66,7 +67,8 @@
 
 | Finding ID | Test ID | Severity | Evidence Level | Summary | Repro Rate | Next Action |
 |---|---|---|---|---|---|---|
-| — | BASE-001 | — | `Screenshot verified` (storage) + `User observed` (device/SW) | Baseline storage captured (`40.61 MB` total); device/SW info supplied (`Xiaomi C65`, Android 15, `6 GB` RAM, WebView `156.08154.107`, MuseHub `3.7.0`). **Not yet `Runtime verified`:** missing battery-mode & device/version screenshots. | — | Attach remaining `BASE-001` screenshots (optional) & continue Wave 1 (`BASE-002`, `BASE-003`, `PRO-017`, `SUP-003`, `BETA-006`, `PRO-020`, `PRO-022`, `PRO-023`) |
+| — | BASE-001 | — | `Screenshot verified` (storage) + `User observed` (device/SW) | Baseline storage captured (`40.61 MB` total); device/SW info supplied (`Xiaomi C65`, Android 15, `6 GB` RAM, WebView `156.08154.107`, MuseHub `3.7.0`). **Not yet `Runtime verified`:** missing battery-mode & device/version screenshots. | — | Attach remaining `BASE-001` screenshots (optional) |
+| — | BASE-002 | — | `Screenshot verified` | Visible App permissions on Xiaomi C65 / Android 15 / MuseHub `3.7.0`: Notifications **`Granted / Diizinkan`**, Microphone **`Denied / Tidak diizinkan`**, Manage app if unused **`Enabled / Aktif`**. **Scope note:** special/other manifest permissions (`SCHEDULE_EXACT_ALARM`, `REQUEST_INSTALL_PACKAGES`, etc.) were not visible on this screenshot and are **not** claimed verified. | 1/1 | Continue Wave 1 (`BASE-003`, `PRO-017`, `SUP-003`, `BETA-006`, `PRO-020`, `PRO-022`, `PRO-023`) |
 
 ---
 
@@ -82,4 +84,5 @@
 | Batch | Date (WIB) | Tests Submitted | Reviewer Notes | Commit SHA |
 |---|---|---|---|---|
 | Batch 0 | 2026-12-25 | — (kit initialized) | Zero runtime tests run yet | `8035da9` |
-| Batch 1 | 2026-12-25 | `BASE-001` (`PARTIAL`) | Storage `Screenshot verified`; device/SW `User observed`; **not** `Runtime verified` yet (battery mode + version/device screenshots pending) | *This commit* |
+| Batch 1 | 2026-12-25 | `BASE-001` (`PARTIAL`) | Storage `Screenshot verified`; device/SW `User observed`; **not** `Runtime verified` yet (battery mode + version/device screenshots pending) | `b30e5cb` |
+| Batch 2 | 2026-12-25 | `BASE-002` (`PASS` — visible permissions only) | `Screenshot verified`: Notifications Granted, Microphone Denied, Manage app if unused Enabled. Does **not** cover non-displayed manifest/special permissions. | *This commit* |
