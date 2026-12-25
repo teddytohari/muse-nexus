@@ -311,6 +311,40 @@ class NexusDatabaseAndRepositoryTest {
     }
 
     @Test
+    fun upsertPreservesChildMessagesAndExecutionEventsInsteadOfCascadeDeleting() = runTest {
+        val (provider, agent) = seedProviderAndAgent()
+        val conv = Conversation(ConversationId("conv_upsert"), "Judul Awal", agent.id, 100L, 100L)
+        conversationRepo.upsertConversation(conv)
+        val msg = ConversationMessage(MessageId("msg_keep"), conv.id, MessageRole.USER, "Pesan penting", MessageStatus.LOCAL_USER, null, 150L)
+        conversationRepo.appendMessage(msg, 150L)
+
+        // Update provider, agent, and conversation title -> child records MUST stay intact
+        providerRepo.upsert(provider.copy(displayName = "OpenAI Updated"), updatedAtEpochMs = 200L)
+        agentRepo.upsert(agent.copy(name = "Arsitek v2", updatedAtEpochMs = 200L))
+        conversationRepo.upsertConversation(conv.copy(title = "Judul Baru", updatedAtEpochMs = 200L))
+
+        assertEquals("OpenAI Updated", providerRepo.getById(provider.id)?.displayName)
+        assertEquals("Judul Baru", conversationRepo.getConversation(conv.id)?.title)
+        assertEquals(listOf(msg), conversationRepo.observeMessages(conv.id).first())
+
+        val run = ExecutionRun(
+            id = ExecutionRunId("run_keep"),
+            kind = ExecutionKind.CHAT,
+            providerId = provider.id,
+            modelId = ModelId("gpt-test"),
+            idempotencyKey = IdempotencyKey("idem_keep"),
+            status = ExecutionRunStatus.RUNNING,
+            startedAtEpochMs = 100L
+        )
+        executionRepo.upsertRun(run)
+        executionRepo.appendEvent(ExecutionEventRecord(executionRunId = run.id, eventType = "STARTED", detailSanitized = "ok", timestampEpochMs = 110L))
+
+        executionRepo.upsertRun(run.copy(status = ExecutionRunStatus.SUCCEEDED, endedAtEpochMs = 300L, latencyMs = 200L))
+        assertEquals(ExecutionRunStatus.SUCCEEDED, executionRepo.getById(run.id)?.status)
+        assertEquals(1, executionRepo.observeEvents(run.id).first().size)
+    }
+
+    @Test
     fun databaseVersionIsExplicitAndHasNoDestructiveFallbackMigrationRegistry() {
         assertEquals(1, NexusDatabase.SCHEMA_VERSION)
         assertEquals(0, NexusMigrations.ALL_MIGRATIONS.size)

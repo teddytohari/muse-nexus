@@ -183,7 +183,7 @@ class DataStoreAndExportTest {
         try {
             val targetExporter = SettingsExportManager(targetDb)
             val result = targetExporter.importJson(exported, importedAtEpochMs = 2000L)
-            assertTrue(result is ImportResult.Success)
+            assertTrue("Expected Success, got $result", result is ImportResult.Success)
             val summary = (result as ImportResult.Success).summary
             assertEquals(1, summary.providersImported)
             assertEquals(1, summary.agentsImported)
@@ -201,18 +201,19 @@ class DataStoreAndExportTest {
                 importedAtEpochMs = 3000L,
                 conflictStrategy = ImportConflictStrategy.SKIP_EXISTING
             )
-            assertTrue(skipResult is ImportResult.Success)
+            assertTrue("Expected Success on skip, got $skipResult", skipResult is ImportResult.Success)
             assertEquals(1, (skipResult as ImportResult.Success).summary.providersSkipped)
             assertEquals("Google Gemini", RoomProviderConfigRepository(targetDb).getById(provider.id)?.displayName)
 
-            // Explicit REPLACE_EXISTING updates record
+            // Explicit REPLACE_EXISTING updates record without violating foreign keys
             val replaceResult = targetExporter.importJson(
                 modifiedName,
                 importedAtEpochMs = 4000L,
                 conflictStrategy = ImportConflictStrategy.REPLACE_EXISTING
             )
-            assertTrue(replaceResult is ImportResult.Success)
+            assertTrue("Expected Success on replace, got $replaceResult", replaceResult is ImportResult.Success)
             assertEquals("Tampered Display Name", RoomProviderConfigRepository(targetDb).getById(provider.id)?.displayName)
+            assertEquals(1, RoomAgentProfileRepository(targetDb).observeAll().first().size)
         } finally {
             targetDb.close()
         }

@@ -65,6 +65,10 @@ jobs:
               total_fail += failures
               total_err += errors
               print(f"{p}: tests={tests}, failures={failures}, errors={errors}")
+              for tc in root.findall('testcase'):
+                  for fail in list(tc.findall('failure')) + list(tc.findall('error')):
+                      msg = (fail.attrib.get('message') or fail.text or '').strip().splitlines()[:3]
+                      print(f"  FAIL {tc.attrib.get('classname')}.{tc.attrib.get('name')}: {' | '.join(msg)}")
           print(f"TOTAL: tests={total_tests}, failures={total_fail}, errors={total_err}")
           EOF
 
