@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-25 (UTC)  
 **Target build:** `MuseHub-Android-v3.7.0.apk` (installed on single Android phone)  
-**Execution status:** **`1` `PASS` (`BASE-002`, visible permissions only), `8` `PARTIAL` (`BASE-001`, `BASE-003`, `PRO-017`, `SUP-003`, `BETA-006`, `PRO-020`, `PRO-022`, `PRO-023`), `0` `FAIL`, `0` `BLOCKED`, `41` `NOT RUN`** (zero unverified claims; no other test altered).  
+**Execution status:** **`1` `PASS` (`BASE-002`, visible permissions only), `9` `PARTIAL` (`BASE-001`, `BASE-003`, `PRO-001`, `PRO-017`, `SUP-003`, `BETA-006`, `PRO-020`, `PRO-022`, `PRO-023`), `0` `FAIL`, `0` `BLOCKED`, `40` `NOT RUN`** (zero unverified claims; no other test altered).  
 **ID consistency:** Reuses `PRO-001`–`PRO-028`, `SUP-001`–`SUP-004`, and `BETA-001`–`BETA-006` verbatim from existing matrices; adds `BASE-*`, `SLOT-*`, `VAULT-*`, `BC-*`, `SEC-*`, `PERF-*` only for new mobile-only gaps.
 
 ## Prerequisite Tags
@@ -27,7 +27,7 @@
 ## B. Account Slots
 | ID | Req | Sev | Test | Phone Steps (No ADB) | Expected Result | Evidence Needed | Status |
 |---|---|---|---|---|---|---|---|
-| PRO-001 | `[1-HP]` *(Pro part: `[1-HP + Pro]`)* | S1 | Account slot cap (**Free 5 vs stale 3!**) | Record Free slot label in UI → add accounts/slots until blocked (note exact number & message; check if login required) → *(if Pro)* add up to 15 & try +1 | **Resolve `MH-011` dynamically:** confirm Free enforces 5 (matching code `Lisensi.MAKS_FREE=5`) or 3; record exact copy of block dialog | Screenshots of UI label + block dialog | **NOT RUN** |
+| PRO-001 | `[1-HP]` *(Pro part: `[1-HP + Pro]`)* | S1 | Account slot cap (**Free 5 vs stale 3!**) | Record Free slot label in UI → add accounts/slots until blocked (note exact number & message; check if login required) → *(if Pro)* add up to 15 & try +1 | **Resolve `MH-011` dynamically:** confirm Free enforces 5 (matching code `Lisensi.MAKS_FREE=5`) or 3; record exact copy of block dialog | Screenshots of UI label + block dialog | **`PARTIAL`** *(Sub-results on Xiaomi C65 / Android 15 / MuseHub `3.7.0`: Free slot limit = **`PASS`** — `Screenshot verified`; penolakan tambah slot pada kapasitas penuh = **`PASS`** — `Screenshot verified`; Pro 15-slot operational verification = **`NOT RUN`**. Dashboard displays **`"FREE · 5/5 slot"`**. Tapping **`"+ Tambah akun"`** at full capacity triggers dialog **`"Batas slot Free"`**: `"Free mengaktifkan 5 slot pertama. Akun ini dan sesinya tidak berubah. Aktifkan Pro di Setelan untuk membukanya, atau hapus akun lain untuk membebaskan slot."` Plan comparison displays Free: `5 slot akun`, Pro: `15 slot akun`. Do **not** claim Pro 15-slot limit tested at runtime.)* |
 | SUP-001 | `[1-HP]` | S0 | Cross-account WebView isolation | Sign into Account A (note identity/unique chat text) → open Account B → switch A→B→A → swipe-close & reopen | Account B **never** sees A's login/cookies/chat (`:akun_slotN` + `setDataDirectorySuffix` verified at runtime) | Redacted screenshots of A & B | **NOT RUN** |
 | SLOT-001 | `[1-HP]` | S2 | Sleep / wake slot persistence | Open Account A → use Sleep/inactive option (if exposed) → wait 30 s → Wake A | Session stays logged in after wake; no blank/stuck WebView | Screenshots + note | **NOT RUN** |
 
