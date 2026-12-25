@@ -7,6 +7,7 @@ import id.musenexus.domain.provider.ProviderCapabilities
 import id.musenexus.domain.provider.ProviderConfig
 import id.musenexus.domain.provider.ProviderErrorCategory
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
