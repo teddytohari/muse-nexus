@@ -1,7 +1,7 @@
 # APK Static Tooling Plan — Reproducible Inspection
 
-**Status:** Plan ready; **NO APK decoding commands have been run in this VM yet** because `MuseHub-Android-v3.7.0.apk` is not currently present in the workspace or `/home/antigravity/upload/`.  
-**Rule reminder:** Never commit proprietary APKs, extracted proprietary assets, keys, cookies, or signing keystores to GitHub. Store raw artifacts and decoded outputs only in local scratch/ignored directories.
+**Status:** **Static steps 3.1–3.6 EXECUTED (2026-12-25 UTC)** via `S1-E1` (see [MUSEHUB_3.7.0_S1E1_BINARY_AUDIT.md](MUSEHUB_3.7.0_S1E1_BINARY_AUDIT.md)); dynamic `adb` pass (3.7) and optional `jadx` control-flow audit remain **NOT RUN**.  
+**Rule reminder:** Never commit proprietary APKs, extracted proprietary assets, keys, cookies, or signing keystores to GitHub. Store raw artifacts and decoded outputs only in `/tmp/musehub-audit/` (outside repo).
 
 ---
 
@@ -133,10 +133,12 @@ When a clean test device/emulator is paired via `adb`:
 
 | Step | Status | Timestamp | Notes |
 |---|---|---|---|
-| 3.1 Identity & Hash | **NOT RUN** | — | Waiting for `MuseHub-Android-v3.7.0.apk` artifact |
-| 3.2 Signing verify | **NOT RUN** | — | Same |
-| 3.3 Manifest & Badging | **NOT RUN** | — | Same |
-| 3.4 Resources & NSC | **NOT RUN** | — | Same |
-| 3.5 DEX Inventory | **NOT RUN** | — | Same |
-| 3.6 Native & Assets | **NOT RUN** | — | Same |
-| 3.7 Dynamic adb pass | **NOT RUN** | — | Waiting for APK + test device/emulator + test accounts |
+| 3.1 Identity & Hash | **RUN — PASS** | 2026-12-25 UTC | Downloaded from `andikachr/muse-hub-releases` tag `v3.7.0` to `/tmp/musehub-audit/`; `9,812,173` B; SHA-256 exact match `1b9532c8...51694f`; 276 entries; `zipalign 4-byte OK`. |
+| 3.2 Signing verify | **RUN — PASS** | 2026-12-25 UTC | `apksigner 0.9`: Scheme `v3=true` (`v1=false`, `v2=false`), `CN=Muse Hub, O=Gege Vision, C=ID`, RSA-4096, SHA-256 `9cdb026c...e363b`. |
+| 3.3 Manifest & Badging | **RUN — PASS** | 2026-12-25 UTC | `aapt2 2.19`: `id.gegevision.musehub`, vCode `71`, vName `3.7.0`, minSdk `28`, targetSdk `34`, `allowBackup=false`, `usesCleartextTraffic=false`, 7 permissions (incl. `REQUEST_INSTALL_PACKAGES`), 1 exported component, 15 `:akun_slot*` processes. |
+| 3.4 Resources & NSC | **RUN — PASS** | 2026-12-25 UTC | Only 4 shortcut strings in `resources.arsc`; no `network_security_config.xml` / `data_extraction_rules.xml` / `backup_rules.xml`; only `res/xml/shortcuts.xml`. |
+| 3.5 DEX Inventory | **RUN — PASS** | 2026-12-25 UTC | `dexdump` + Python string pool check: `1,132` classes (`740` app, `240` `androidx/webkit`, `74` `org/chromium`, `60` `com/wireguard`, `17` `androidx/collection`, `1` `com/android`). No `jadx` control-flow pass yet. |
+| 3.6 Native & Assets | **RUN — PASS** | 2026-12-25 UTC | `libwg-go.so` (`arm64-v8a` & `x86_64`) Full RELRO + PIE + NX (`GNU_STACK RW`); `213` catalogue entries vs **`214`** `.md` files (extra `remotion.md`); 72 w/ URLs, 42 w/ shell keywords. |
+| 3.7 Dynamic adb pass | **NOT RUN** | — | Waiting for clean test device/emulator, dummy accounts, and disposable API keys. |
+
+See full sanitized output in [MUSEHUB_3.7.0_S1E1_BINARY_AUDIT.md](MUSEHUB_3.7.0_S1E1_BINARY_AUDIT.md).
