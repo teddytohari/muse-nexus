@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-25 (UTC)  
 **Target build:** `MuseHub-Android-v3.7.0.apk` (installed on single Android phone)  
-**Execution status:** **`1` `PASS` (`BASE-002`, visible permissions only), `9` `PARTIAL` (`BASE-001`, `BASE-003`, `PRO-001`, `PRO-017`, `SUP-003`, `BETA-006`, `PRO-020`, `PRO-022`, `PRO-023`), `0` `FAIL`, `0` `BLOCKED`, `40` `NOT RUN`** (zero unverified claims; no other test altered).  
+**Execution status:** **`1` `PASS` (`BASE-002`, visible permissions only), `10` `PARTIAL` (`BASE-001`, `BASE-003`, `PRO-001`, `PRO-011`, `PRO-017`, `SUP-003`, `BETA-006`, `PRO-020`, `PRO-022`, `PRO-023`), `0` `FAIL`, `0` `BLOCKED`, `39` `NOT RUN`** (zero unverified claims; no other test altered).  
 **ID consistency:** Reuses `PRO-001`–`PRO-028`, `SUP-001`–`SUP-004`, and `BETA-001`–`BETA-006` verbatim from existing matrices; adds `BASE-*`, `SLOT-*`, `VAULT-*`, `BC-*`, `SEC-*`, `PERF-*` only for new mobile-only gaps.
 
 ## Prerequisite Tags
@@ -84,7 +84,7 @@
 ## J. Team Skills
 | ID | Req | Sev | Test | Phone Steps (No ADB) | Expected Result | Evidence Needed | Status |
 |---|---|---|---|---|---|---|---|
-| PRO-011 | `[1-HP]` *(Pro skill: `[1-HP + Pro]`)* | S2 | Catalogue & Free/Pro gate | Browse Team Skills → count/verify 5 Free skills vs Pro lock → search for `"remotion"` (static audit anomaly `MH-038`) → do **not** run any shell commands inside skills | Free vs Pro gating accurate; document whether `remotion` appears in UI | Screenshots | **NOT RUN** |
+| PRO-011 | `[1-HP]` *(Pro skill: `[1-HP + Pro]`)* | S2 | Catalogue & Free/Pro gate | Browse Team Skills → count/verify 5 Free skills vs Pro lock → search for `"remotion"` (static audit anomaly `MH-038`) → do **not** run any shell commands inside skills | Free vs Pro gating accurate; document whether `remotion` appears in UI | Screenshots | **`PARTIAL`** *(5 screenshots — `Screenshot verified` on Xiaomi C65 / Android 15 / MuseHub `3.7.0`. **Free Skills (5):** `Humanizer`, `Antislop`, `Brainstorming`, `Copywriting`, `Bikin Space`. **Pro Categories (8 locked, total `213`):** Video & Motion `49`, Desain & Logo `3`, Microstock `12`, Tulisan & Konten `17`, Game `90`, Web & Aplikasi `13`, Kantor & Produktivitas `25`, Riset & Data `4`. **Snapshot limit:** `"Daftar skill belum tersedia. Belum ada berkas snapshot. Impor hub-data.json melalui Pengaturan → Sumber Data."` **Search `"remotion"`:** search field contains `"remotion"` with no visible results (do **not** conclude absent from full catalogue due to snapshot limitation). **Humanizer:** opens to account picker (`Freelance`, `Agen 2`, `Agen 3`, `Agen 4`, `Agen 5`); **not** installed. **Sub-results:** Free Skills Count `PASS`, Pro Category Count `PASS`, Pro Lock Indicators `PASS`, Humanizer Detail/Account Selection `PASS`; `remotion` Search `PARTIAL` (snapshot limit); Pro Gate Interaction `NOT RUN`; Pro Skill Catalogue Content `NOT RUN` (snapshot unavailable).)* |
 | PRO-012 | `[1-HP + Pro]` | S2 | Category `.md` pack export | Export 1 category pack `.md` → open in Files/viewer to confirm non-empty readable UTF-8 markdown | Clean filename (`paket-skill-<cat>.md`), valid content, no corruption | Screenshot of file info | **NOT RUN** |
 
 ## K. Analytics, Token Monitoring & Utilities
