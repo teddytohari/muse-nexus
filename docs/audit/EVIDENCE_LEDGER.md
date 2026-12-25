@@ -9,7 +9,7 @@
 - **C — Inference:** Design implication or hypothesis requiring validation.
 - **U — Unknown:** Not yet verified by static tooling or dynamic testing.
 
-> **Rule reminder:** DEX strings (`A`) are **never** proof of runtime behavior. All dynamic tests are currently `NOT RUN` unless explicitly attached with device logs/screenshots.
+> **Rule reminder:** DEX strings & JADX code (`A`) are **never** proof of runtime behavior. All dynamic tests are currently **`NOT RUN`**. Phone-only runtime evidence (no ADB/logcat required) is tracked in [S1E3_EVIDENCE_REGISTER.md](../testing/S1E3_EVIDENCE_REGISTER.md), distinguishing `Static code evidence`, `User observed`, `Screenshot verified`, `Log verified`, and `Runtime verified`.
 
 ---
 

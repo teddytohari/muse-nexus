@@ -66,15 +66,17 @@
 
 ---
 
-## 2. Test Environment Requirements & Data Handling
+## 2. Test Environment Requirements & Data Handling (Adapted for `S1-E3` Mobile-Only)
 
-| Requirement | Detail |
+| Requirement | Actual Constraint / Detail |
 |---|---|
-| Test device | Dedicated phone or emulator (never tester's personal primary account device) |
-| Accounts | Authorized dummy test accounts only |
-| API keys | Disposable keys with strict low spend cap; revoke immediately after Stage 1 run |
-| Log hygiene | Strip `Authorization`, cookies, emails, API keys, pairing tokens, license keys before saving/attaching |
-| Evidence storage | Keep screenshots/logs containing account identifiers **out of public GitHub** |
+| Test device | **1 Android phone only** (MuseHub `v3.7.0` already installed). **No PC, no direct `adb`, no emulator.** |
+| Tooling | Phone-only manual execution via [S1E3_MOBILE_TEST_GUIDE.md](S1E3_MOBILE_TEST_GUIDE.md), [S1E3_MOBILE_TEST_MATRIX.md](S1E3_MOBILE_TEST_MATRIX.md) (50 cases, Suites A–S), and [S1E3_MANUAL_PERFORMANCE_GUIDE.md](S1E3_MANUAL_PERFORMANCE_GUIDE.md) (`Running services` / Battery / Storage). |
+| Workflow | **HP (manual test + redacted screenshots) → ChatGPT (analysis) → Antigravity (doc/register update)** |
+| Accounts | Authorized dummy test accounts only (never spam or test unauthorized accounts) |
+| API keys | Disposable keys with strict low spend cap; revoke immediately after Wave 5 |
+| Log hygiene | **ADB/`logcat` NOT required.** Redact API keys, cookies, emails, license keys, pairing tokens, and public IPs before sharing screenshots |
+| Evidence storage | Keep unredacted screenshots **out of public GitHub**; record sanitized findings in [S1E3_EVIDENCE_REGISTER.md](S1E3_EVIDENCE_REGISTER.md) |
 
 ---
 
@@ -83,7 +85,7 @@
 | Track | Total Planned Items | Executed | Passed | Failed | Blocked / Not Run |
 |---|---:|---:|---:|---:|---:|
 | Track 1 — Static & Supply Chain | `S1-E1` (6 APK steps) + `S1-E2` (JADX + deep audit) + `Pembaruan` + 6 repo metadata | `S1-E1`, `S1-E2`, 6 repo metadata | Static checks verified | 0 (findings logged) | `Pembaruan` deep check + competitor SBOM/commit match |
-| Track 2 — Dynamic Functional | 38 (`PRO-001`–`028`, `BETA-001`–`006`, `SUP-001`–`004`) | 0 | 0 | 0 | **38 (`NOT RUN`)** |
-| Track 3 — Security & Privacy | 15 threat areas (`TM-01`–`TM-15`) | Static code audit (`S1-E2`) | 0 dynamic | 0 dynamic | **15 dynamic (`NOT RUN`)** |
-| Track 4 — Resource & Reliability | 1 constrained-device profile (`PRO-028` + recovery) | 0 | 0 | 0 | **All (`NOT RUN`)** |
+| Track 2 — Dynamic Functional (`S1-E3` Suites A–Q) | 43 mobile cases (incl. `PRO-001`–`027`, `BETA-001`–`006`, `SUP-001`–`004`) | 0 | 0 | 0 | **43 (`NOT RUN`)** |
+| Track 3 — Security & Privacy (`S1-E3` Suite R + static `TM-01`–`15`) | 15 threat areas + 3 mobile WebView checks (`SEC-001`–`003`) | Static code audit (`S1-E2`) | 0 dynamic | 0 dynamic | **Dynamic `NOT RUN`** (`SEC-003` needs controlled test host) |
+| Track 4 — Resource & Reliability (`S1-E3` Suite S) | 4 manual checks (`PRO-028`, `PERF-001`–`003`) via Android Settings | 0 | 0 | 0 | **4 (`NOT RUN`)** |
 | Track 5 — Regression & Conformance | Future MVP suites | 0 | 0 | 0 | Deferred until Stage 1 exit |

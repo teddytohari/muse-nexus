@@ -25,27 +25,33 @@
 
 ---
 
-## 2. Priority Unknowns & Findings After S1-E2
+## 2. Priority Unknowns & Findings After S1-E2 / S1-E3 Planning
 
-1. **No test device / emulator / dummy accounts / test API keys (`BLOCKER`):** Blocks all dynamic Pro, Beta, security, and resource tests (`NOT RUN`).
+1. **Actual runtime constraints (`ENVIRONMENT`):** Single Android phone with MuseHub `v3.7.0` installed; **no PC, no `adb`, no emulator**. All runtime evidence must come from manual phone checks + redacted screenshots/recordings (no `logcat` required).
 2. **HIGH static security findings in MuseHub v3.7.0 (informing MUSE NEXUS clean-room design):**
    - `window.HubBridge` (`AccountRuntime.JembatanKuota`) has **no origin check** and is injected into **both main and popup WebViews** (`onKuota` writes caller-supplied `tangkapan.teks` to `Diagnostik` logs & triggers fake notifications).
    - `Pairing.tokenBridge()` stores relay device token in **plaintext** `filesDir/bridge-token.txt` (`MH-040`).
    - `Preferensi` stores license key & revocation/device state in **plaintext, non-atomic** `preferensi.json`.
    - `McpHub` is a custom REST dashboard (not standard MCP JSON-RPC), with unbounded response reading and no per-tool permission grant.
-3. **Unresolved dynamic questions (`OPEN`):**
-   - `PRO-001` (`MH-011`): Code confirms **Free 5 / Pro 15** — confirm dynamically on device.
-   - `PRO-002`–`004` (`MH-012`): Offline has **no expiry timer** in `Preferensi.lisensi()` — confirm real revocation/device-detachment behavior live.
-   - `SUP-004` / `BETA-004`: Verify `DownloadManager` proxy bypass, SOCKS5 WebView auth warning, and WireGuard leak/kill-switch.
-   - `Pembaruan.java` (`MH-034`): Deep audit of `REQUEST_INSTALL_PACKAGES` SHA-256 verification enforcement not yet inspected in S1-E2.
+3. **Unresolved dynamic questions (`NOT RUN` — `0 / 50` executed in `S1-E3`):**
+   - `PRO-001` (`MH-011`): Code confirms **Free 5 / Pro 15** — confirm dynamically on phone.
+   - `PRO-002`–`004` (`MH-012`): Offline has **no expiry timer** in `Preferensi.lisensi()` — confirm live if Pro license available.
+   - `SUP-004` / `BETA-004`: Verify proxy fail-closed & WireGuard leak/kill-switch (full tests need own server/config).
+   - `BETA-003` / `PRO-026` / `SEC-003`: Require 2nd phone (`2-HP`), 3–4 devices (`Multi-Device`), or controlled test HTML host (`Lab/PC`).
+   - `Pembaruan.java` (`MH-034`): Deep audit of `REQUEST_INSTALL_PACKAGES` SHA-256 verification not yet inspected.
 4. **Repository visibility mismatch:** `teddytohari/muse-nexus` is currently `PUBLIC`, contrary to `MOBILE_WORKFLOW.md` (`private`).
-5. **Provider selection unverified (`Open Decision #2`):** Need live official docs/ToS/quota check for 2 MVP API providers.
+5. **Provider selection unverified (`Open Decision #2`):** Official docs/ToS/quota check for 2 MVP API providers still pending.
 
 ---
 
-## 3. Smallest Next Experiment (Recommended)
+## 3. Smallest Next Experiment (Adapted for Single Android Phone)
 
-**Experiment S1-E3 (No Device Needed) — Verify Official API Docs & ToS for MVP Provider Finalists**
-- Complete evaluation cards in [PROVIDER_SHORTLIST.md](../product/PROVIDER_SHORTLIST.md) for **Google Gemini API**, **OpenAI API**, and **Anthropic Messages API** (official docs, BYOK Android ToS, streaming, tool calling, usage telemetry, rate-limit headers, pricing links) to close **Exit Criterion #6** without hardware.
-- *Optional quick follow-up static check:* Inspect `Pembaruan.java` / `PembaruanOtomatis.java` (`MH-034`) to verify SHA-256 enforcement before `REQUEST_INSTALL_PACKAGES`.
-- *When test device/emulator is paired:* Execute P0 dynamic smoke suite (`PRO-001`, `PRO-002`, `SUP-001`, `PRO-017`, `PRO-028` RAM baseline).
+**Experiment `S1-E3` Wave 1 — Safe Zero-Cost Mobile Baseline (~10 Minutes, 1 HP Only, No License/Key/ADB)**
+- Follow [S1E3_MOBILE_TEST_GUIDE.md](../testing/S1E3_MOBILE_TEST_GUIDE.md) and [S1E3_MOBILE_TEST_MATRIX.md](../testing/S1E3_MOBILE_TEST_MATRIX.md):
+  1. `BASE-001`, `BASE-002`, `BASE-003` (version, permissions, offline start, device specs)
+  2. `PRO-017` (confirm Auto Approve defaults OFF)
+  3. `SUP-003` (Decisions Inbox on Free tier)
+  4. `BETA-006` (Calls local placeholder truthfulness)
+  5. `PRO-020`, `PRO-022`, `PRO-023` (Analytics, Preset Prompt Free cap, Content Stock exposure)
+- Send redacted screenshots & Actual Results template to **ChatGPT** for analysis, then paste the curated batch back to **Antigravity** to update [S1E3_EVIDENCE_REGISTER.md](../testing/S1E3_EVIDENCE_REGISTER.md) and [S1E3_RUNTIME_TEST_REPORT.md](../testing/S1E3_RUNTIME_TEST_REPORT.md).
+- *Parallel zero-device option:* Complete official API docs/ToS evaluation cards in [PROVIDER_SHORTLIST.md](../product/PROVIDER_SHORTLIST.md) (`Exit Criterion #6`).
