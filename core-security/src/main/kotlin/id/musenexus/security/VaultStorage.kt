@@ -3,6 +3,10 @@ package id.musenexus.security
 import id.musenexus.domain.model.CredentialRef
 import id.musenexus.domain.security.VaultOperationException
 import java.io.File
+import java.io.FileOutputStream
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 
 internal interface VaultStorage {
@@ -14,12 +18,55 @@ internal interface VaultStorage {
     fun exists(credentialRef: CredentialRef): Boolean
 }
 
+internal interface VaultFileOps {
+    fun createTempFile(baseDir: File, prefix: String): File
+    fun writeAndSync(file: File, data: ByteArray)
+    fun atomicMove(source: File, target: File)
+    fun replaceMove(source: File, target: File)
+}
+
+/**
+ * Default API 26+ (`java.nio.file`) filesystem implementation.
+ * Syncs the temp file before moving it within the same directory so the target file
+ * is never deleted prior to the new file being ready.
+ */
+internal object NioVaultFileOps : VaultFileOps {
+    override fun createTempFile(baseDir: File, prefix: String): File =
+        Files.createTempFile(baseDir.toPath(), prefix, ".tmp").toFile()
+
+    override fun writeAndSync(file: File, data: ByteArray) {
+        FileOutputStream(file).use { output ->
+            output.write(data)
+            output.flush()
+            output.fd.sync()
+        }
+    }
+
+    override fun atomicMove(source: File, target: File) {
+        Files.move(
+            source.toPath(),
+            target.toPath(),
+            StandardCopyOption.ATOMIC_MOVE,
+            StandardCopyOption.REPLACE_EXISTING
+        )
+    }
+
+    override fun replaceMove(source: File, target: File) {
+        Files.move(
+            source.toPath(),
+            target.toPath(),
+            StandardCopyOption.REPLACE_EXISTING
+        )
+    }
+}
+
 /**
  * Stores encrypted credential envelopes inside app-private no-backup directory.
  * Filenames are SHA-256 hashes of [CredentialRef] so alias values never touch filesystem paths.
  */
 internal class FileVaultStorage(
-    private val baseDir: File
+    private val baseDir: File,
+    private val fileOps: VaultFileOps = NioVaultFileOps
 ) : VaultStorage {
 
     override fun writeCiphertext(credentialRef: CredentialRef, bytes: ByteArray) {
@@ -72,22 +119,24 @@ internal class FileVaultStorage(
     }
 
     private fun writeAtomic(target: File, data: ByteArray) {
-        val temp = File(baseDir, "${target.name}.tmp")
+        var temp: File? = null
         try {
-            temp.writeBytes(data)
-            if (target.exists() && !target.delete()) {
-                throw VaultOperationException("Unable to replace existing vault file")
-            }
-            if (!temp.renameTo(target)) {
-                target.writeBytes(data)
-                temp.delete()
+            temp = fileOps.createTempFile(baseDir, "${target.name}.")
+            fileOps.writeAndSync(temp, data)
+            try {
+                fileOps.atomicMove(temp, target)
+            } catch (_: AtomicMoveNotSupportedException) {
+                // Keep the existing target untouched until REPLACE_EXISTING rename succeeds.
+                fileOps.replaceMove(temp, target)
             }
         } catch (ex: VaultOperationException) {
-            temp.delete()
             throw ex
         } catch (ex: Exception) {
-            temp.delete()
             throw VaultOperationException("Failed to write vault file atomically", ex)
+        } finally {
+            if (temp != null && temp.exists()) {
+                runCatching { temp.delete() }
+            }
         }
     }
 
