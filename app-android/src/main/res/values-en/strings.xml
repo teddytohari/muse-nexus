@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MUSE NEXUS</string>
+    <string name="batch0_title">MUSE NEXUS</string>
+    <string name="batch0_subtitle">Multi-Provider &amp; Multi-Agent AI Application Foundation</string>
+    <string name="batch0_status_badge">Batch 0 · Project Scaffold</string>
+    <string name="batch0_status_body">Modular Gradle structure, Jetpack Compose Material 3 setup, and baseline security configuration are ready. AI features and provider adapters are not implemented in this stage.</string>
+    <string name="batch0_modules_heading">Active Modules</string>
+    <string name="batch0_next_heading">MVP Provider Priority</string>
+    <string name="batch0_providers_list">1. OpenAI GPT (upcoming stage)\n2. Google Gemini (upcoming stage)</string>
+    <string name="batch0_version_label">Version: %1$s</string>
+</resources>

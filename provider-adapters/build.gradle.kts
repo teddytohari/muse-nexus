@@ -1,0 +1,21 @@
+plugins {
+    `java-library`
+    alias(libs.plugins.kotlin.jvm)
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
+// Pure Kotlin JVM module: depends only on :core-domain contracts (not Android :core-security).
+dependencies {
+    implementation(project(":core-domain"))
+    testImplementation(libs.junit4)
+}
