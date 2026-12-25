@@ -1,0 +1,41 @@
+# MuseHub Android v3.7.0 — Expanded Beta Feature Test Matrix
+
+**Static beta labels found:** VPN, Voice Notes, Calls, Other AIs, Pairing, MCP Hub.  
+**Execution status:** **ALL 6 BETA SUITES `NOT RUN`** (no APK, test device, or external test endpoints attached in this session).  
+**Base source:** Preserves starter kit [testing/BETA_FEATURE_TEST_MATRIX.md](../../testing/BETA_FEATURE_TEST_MATRIX.md) unchanged.
+
+## Classification Outcomes (Required for Stage 1 Exit Criteria)
+Each beta feature must receive exactly one classification after dynamic testing:
+- **READY** — Meets security, truthfulness, error-handling, and durability gates.
+- **LIMITED** — Usable with documented constraints / explicit BETA banner.
+- **BROKEN** — Crashes, leaks data, fails core function, or reports false success.
+- **NOT TESTABLE** — Blocked by missing hardware, test server, provider key, or APK.
+
+## Severity Scale
+- **S0:** Security leak (secret/traffic/audio/unauthorized tool call), DNS/IP leak contradicting fail-closed promise, silent recording.
+- **S1:** False success indicator, unauthenticated/replayable pairing, crash/data loss on process death, broken TLS.
+- **S2:** Missing cancel/timeout, confusing BETA limitation text, degraded UX.
+- **S3:** Minor cosmetic issues.
+
+---
+
+| ID | Feature | Severity | Preconditions | Exact Steps | Expected Result / Release Gate | Evidence Fields | Classification | Status |
+|---|---|---|---|---|---|---|---|---|
+| BETA-001 | Other AIs (Gemini / GPT / Claude / DeepSeek via user API key) | S1 | Clean device; >= 1 valid disposable API key (low cap) + 1 intentionally invalid key; Airplane mode toggle | 1. Confirm BETA badge & billing/usage disclosure shown before first send. 2. Check UI clearly separates API-key chat from web-login accounts (web login does not join in-app chat/AI-to-AI). 3. Enter invalid key → verify explicit sanitized error. 4. Enter valid key from Vault → test normal send + streaming response. 5. Tap Cancel mid-stream. 6. Toggle Airplane mode → send → verify timeout/error + retry. 7. Trigger HTTP 429 rate-limit if reproducible with test key. 8. Search `logcat` for API key string. | >= 1 supported API provider works end-to-end; streaming & cancel work cleanly; invalid key/offline/429 errors explicit and sanitized; zero key leaks in logs; billing clearly disclosed. | `apk_sha256`, `provider`, `streaming_bool`, `cancel_bool`, `error_msgs_sanitized`, `logcat_key_hits`, `screenshots[]` | Pending | **NOT RUN** |
+| BETA-002 | MCP Hub (external user-owned MCP endpoint) | S0 | Test MCP server under tester's control (HTTPS valid cert + invalid self-signed cert + unreachable port) + dummy read-only tool + dummy mutating tool | 1. Confirm BETA badge & warning that external endpoint is user-owned. 2. Test malformed URL, plain `http://` URL, and invalid TLS cert (verify fail/reject behavior). 3. Connect authenticated HTTPS test server with scoped bearer token. 4. Run tool discovery; inspect discovered JSON schema handling (including malformed/oversized schema). 5. Attempt invoking mutating tool **without** explicit grant → must be blocked. 6. Grant single-tool scope → invoke → revoke grant → retry invoke. 7. Stop server / inject slow response → verify timeout & error. 8. Verify endpoint auth token redacted from UI & logs. | No tool callable without explicit scoped grant; invalid TLS rejected; auth secrets redacted; timeout/cancel/revoke enforced; unsupported MCP capabilities clearly labelled. | `apk_sha256`, `transport_observed`, `http_blocked_bool`, `bad_tls_rejected_bool`, `ungranted_call_blocked_bool`, `revoke_effective_bool`, `logcat_secret_hits` | Pending | **NOT RUN** |
+| BETA-003 | Pairing & Groups | S0 | Two clean test devices/emulators (A & B) + third unauthorized device (C) on same test network | 1. Inspect pairing code length, charset, and expiry countdown. 2. Attempt pairing Device C with invalid/expired code. 3. Pair Device A & B with valid code. 4. Immediately try replaying the **same** code from Device C (must fail: one-time use). 5. Verify whether Device B receives any Muse login/cookie/session (static audit says NO). 6. Background/reconnect Device B; verify session stability. 7. Revoke Device B from Device A; verify Device B loses access immediately. 8. Check `logcat` & local prefs for plaintext pairing tokens. | Adequate entropy, expiring & one-time pairing code; replay rejected; pairing does **not** transfer account login unexpectedly; revocation immediate; tokens protected. | `apk_sha256`, `code_format_entropy`, `expiry_seconds`, `replay_blocked_bool`, `login_transferred_bool`, `revoke_latency`, `logcat_token_hits` | Pending | **NOT RUN** |
+| BETA-004 | VPN (WireGuard user config) | S0 | Test device with authorized WireGuard peer config pointing to tester-owned endpoint + invalid config file + IP/DNS leak test endpoint | 1. Confirm BETA badge & notice app does not supply VPN servers. 2. Import malformed config → verify clean error without crash. 3. Import valid test config; verify Android `VpnService` OS permission dialog appears. 4. Connect; check public IPv4, IPv6, and DNS resolver inside system browser & inside account WebView. 5. Drop remote WireGuard peer (simulate tunnel loss); verify whether traffic fails closed or leaks real IP. 6. Test reconnect, app restart, and battery drain over 15 min idle. 7. Disconnect cleanly and verify normal traffic restored. | Real tunnel verified end-to-end (not just loopback handshake); IPv4/IPv6/DNS leak results recorded; kill-switch / leak behavior truthfully disclosed; OS VPN permission respected. | `apk_sha256`, `wg_endpoint_type`, `ipv4_before_after`, `ipv6_leak_bool`, `dns_leak_bool`, `webview_matches_tunnel_bool`, `tunnel_loss_behavior`, `battery_note` | Pending | **NOT RUN** |
+| BETA-005 | Voice Notes | S1 | Clean device; deny `RECORD_AUDIO` first, then grant | 1. Confirm BETA badge & storage location disclosure. 2. Tap record with mic permission denied → verify respectful rationale, no silent recording or crash. 3. Grant mic permission; record 10s note; pause/stop; lock screen/background mid-recording (verify mic indicator & stop behavior). 4. Play back audio. 5. Inspect storage usage & test max length/low-storage handling if feasible. 6. Delete note and verify file actually removed from app storage (not left orphaned). | No silent recording; clear permission & backgrounding indicator; playback reliable; user deletion removes underlying audio file. | `apk_sha256`, `perm_denied_ux`, `background_indicator_bool`, `playback_ok_bool`, `file_deleted_after_remove_bool`, `storage_path_sanitized` | Pending | **NOT RUN** |
+| BETA-006 | Calls (local audio room vs real provider call) | S1 | Clean device; 1 authorized logged-in account; mic permission test | 1. Confirm BETA badge & read exact UI description before tapping Call. 2. Attempt starting a call with a logged-in account. 3. Observe whether any network traffic hits a voice/WebRTC provider endpoint or whether it is strictly local audio loop/room. 4. Test mic mute/unmute, audio routing (speaker/earpiece/Bluetooth if available), backgrounding, and hangup. 5. Check whether Muse account receives any call event/audio. | **Truthfulness gate:** Static audit indicates **no audio path to Muse account**. Do **not** advertise as Muse voice call; classify as `LIMITED` (local audio room only) or `BROKEN` if UI misleads users. | `apk_sha256`, `ui_label_exact`, `provider_audio_observed_bool`, `network_call_activity_note`, `mute_hangup_ok_bool`, `screenshots[]` | Pending | **NOT RUN** |
+
+---
+
+## Global Beta Verification Checklist (Check on Every Beta Feature)
+
+- [ ] Displays visible `BETA` status and concise limitation notice.
+- [ ] Never reports success before underlying operation confirms success.
+- [ ] Provides cancel, timeout, and retry behavior for long-running actions.
+- [ ] Zero secrets, API keys, pairing tokens, or session cookies in logs, screenshots, or exports.
+- [ ] Displays human-readable error reason + recovery instruction.
+- [ ] Preserves state on process death OR explicitly warns operation is not durable.
+- [ ] Risky permissions (`RECORD_AUDIO`, `VpnService`, `POST_NOTIFICATIONS`, `SCHEDULE_EXACT_ALARM`) are opt-in and scoped.
