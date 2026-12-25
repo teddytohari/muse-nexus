@@ -235,6 +235,9 @@ object TaskChainStateMachine {
         if (current.status != TaskChainRunStatus.RUNNING) {
             return reject(current, "Can only pause a RUNNING chain")
         }
+        if (current.currentStepIndex !in current.steps.indices) {
+            return reject(current, "Step index ${current.currentStepIndex} is out of bounds")
+        }
         if (current.steps[current.currentStepIndex].status == TaskChainStepStatus.RUNNING) {
             return reject(current, "Cannot pause while a step is actively executing")
         }
@@ -260,6 +263,9 @@ object TaskChainStateMachine {
     ): TaskChainTransitionResult {
         if (current.status != TaskChainRunStatus.FAILED && current.status != TaskChainRunStatus.INTERRUPTED) {
             return reject(current, "Can only retry a step when chain is FAILED or INTERRUPTED")
+        }
+        if (event.stepIndex !in current.steps.indices) {
+            return reject(current, "Step index ${event.stepIndex} is out of bounds")
         }
         if (event.stepIndex != current.currentStepIndex) {
             return reject(current, "Can only retry the active failed/interrupted step")
@@ -359,12 +365,13 @@ object TaskChainStateMachine {
         state: TaskChainRunState,
         stepIndex: Int,
         expectedStatus: TaskChainStepStatus
-    ): Boolean = stepIndex == state.currentStepIndex &&
-        stepIndex in state.steps.indices &&
+    ): Boolean = stepIndex in state.steps.indices &&
+        stepIndex == state.currentStepIndex &&
         state.steps[stepIndex].status == expectedStatus
 
     private fun previousStepSucceeded(state: TaskChainRunState, stepIndex: Int): Boolean =
-        stepIndex == 0 || state.steps[stepIndex - 1].status == TaskChainStepStatus.SUCCEEDED
+        stepIndex in state.steps.indices &&
+            (stepIndex == 0 || state.steps[stepIndex - 1].status == TaskChainStepStatus.SUCCEEDED)
 
     private fun allowed(state: TaskChainRunState) = TaskChainTransitionResult.Allowed(state)
 

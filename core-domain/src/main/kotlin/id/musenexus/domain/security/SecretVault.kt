@@ -32,11 +32,21 @@ object SecretFingerprint {
 /**
  * Dependency-inverted contract for secret storage.
  * Concrete Android Keystore AES-256-GCM implementation resides in :core-security.
+ *
+ * Security obligations for all implementations:
+ * 1. Wipe/zero any temporary [CharArray] secret buffer (`fill('\u0000')`) in a `finally` block
+ *    immediately after [withSecret] finishes or throws (and clear decrypted byte buffers similarly).
+ * 2. Do not retain unnecessary copies of secrets in fields, caches, or collections.
+ * 3. Never include secret contents in logs, exceptions, or `toString()` representations.
+ *
+ * Callers passing [CharArray] to [put] should also wipe their input buffer after [put] returns.
+ * When a downstream library (e.g., OkHttp header builders in Batch 3) strictly requires `String`,
+ * construct it only at the network-call boundary and do not store it.
  */
 interface SecretVault {
     suspend fun put(credentialRef: CredentialRef, secret: CharArray)
     suspend fun getFingerprint(credentialRef: CredentialRef): String?
-    suspend fun <T> withSecret(credentialRef: CredentialRef, block: suspend (secret: String) -> T): T
+    suspend fun <T> withSecret(credentialRef: CredentialRef, block: suspend (secret: CharArray) -> T): T
     suspend fun delete(credentialRef: CredentialRef)
     suspend fun exists(credentialRef: CredentialRef): Boolean
 }

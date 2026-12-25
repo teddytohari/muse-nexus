@@ -109,6 +109,70 @@ class TaskChainAndHandoffTest {
     }
 
     @Test
+    fun retryWithOutOfBoundsIndicesIsRejectedWithoutMutatingState() {
+        val error = NormalizedProviderError(
+            category = ProviderErrorCategory.SERVER_ERROR,
+            httpStatus = 500,
+            sanitizedMessage = "Server error",
+            retryable = true,
+            recoveryHint = "Ulangi langkah."
+        )
+        var failedState = createThreeStepChain()
+        failedState = assertAllowed(TaskChainStateMachine.transition(failedState, TaskChainEvent.Start(1010L)))
+        failedState = assertAllowed(TaskChainStateMachine.transition(failedState, TaskChainEvent.StepStarted(0, "in-0", ExecutionRunId("r0"))))
+        failedState = assertAllowed(TaskChainStateMachine.transition(failedState, TaskChainEvent.StepFailed(0, error, 1100L)))
+        val snapshot = failedState.copy()
+
+        val negativeResult = TaskChainStateMachine.transition(
+            failedState,
+            TaskChainEvent.RetryStep(-1, ExecutionRunId("r-neg"))
+        )
+        assertTrue("Expected Rejected for index -1", negativeResult is TaskChainTransitionResult.Rejected)
+        val negativeRejected = negativeResult as TaskChainTransitionResult.Rejected
+        assertEquals(TaskChainRunStatus.FAILED, negativeRejected.currentStatus)
+        assertTrue("Expected explicit out-of-bounds reason, got: ${negativeRejected.reason}", negativeRejected.reason.contains("out of bounds"))
+        assertEquals(snapshot, failedState)
+
+        val upperBoundResult = TaskChainStateMachine.transition(
+            failedState,
+            TaskChainEvent.RetryStep(failedState.steps.size, ExecutionRunId("r-oob"))
+        )
+        assertTrue("Expected Rejected for index == steps.size", upperBoundResult is TaskChainTransitionResult.Rejected)
+        val upperRejected = upperBoundResult as TaskChainTransitionResult.Rejected
+        assertEquals(TaskChainRunStatus.FAILED, upperRejected.currentStatus)
+        assertTrue("Expected explicit out-of-bounds reason, got: ${upperRejected.reason}", upperRejected.reason.contains("out of bounds"))
+        assertEquals(snapshot, failedState)
+    }
+
+    @Test
+    fun indexBasedEventsRejectOutOfBoundsIndicesWithoutException() {
+        var running = createThreeStepChain(maxHandoffChars = 20)
+        running = assertAllowed(TaskChainStateMachine.transition(running, TaskChainEvent.Start(1010L)))
+
+        val oobIndices = listOf(-1, running.steps.size)
+        val sampleError = NormalizedProviderError(
+            category = ProviderErrorCategory.TIMEOUT,
+            sanitizedMessage = "Timeout",
+            retryable = true,
+            recoveryHint = "Coba lagi."
+        )
+        for (idx in oobIndices) {
+            assertRejected(TaskChainStateMachine.transition(running, TaskChainEvent.RequestTruncationApproval(idx, 50)))
+            assertRejected(TaskChainStateMachine.transition(running, TaskChainEvent.StepStarted(idx, "in", ExecutionRunId("r-$idx"))))
+            assertRejected(TaskChainStateMachine.transition(running, TaskChainEvent.StepSucceeded(idx, "out", 1100L)))
+            assertRejected(TaskChainStateMachine.transition(running, TaskChainEvent.StepFailed(idx, sampleError, 1100L)))
+        }
+
+        val awaiting = assertAllowed(
+            TaskChainStateMachine.transition(running, TaskChainEvent.RequestTruncationApproval(0, 50))
+        )
+        for (idx in oobIndices) {
+            assertRejected(TaskChainStateMachine.transition(awaiting, TaskChainEvent.ApproveTruncation(idx, "ok", "user", 1100L)))
+            assertRejected(TaskChainStateMachine.transition(awaiting, TaskChainEvent.RejectTruncation(idx, 1100L)))
+        }
+    }
+
+    @Test
     fun truncationApprovalFlowEnforcesExplicitUserConsentAndRejectsSilentBypass() {
         var state = createThreeStepChain(maxHandoffChars = 20)
         state = assertAllowed(TaskChainStateMachine.transition(state, TaskChainEvent.Start(1010L)))

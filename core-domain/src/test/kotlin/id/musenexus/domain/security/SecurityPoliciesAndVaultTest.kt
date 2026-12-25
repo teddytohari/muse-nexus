@@ -19,24 +19,32 @@ class SecurityPoliciesAndVaultTest {
     }
 
     @Test
-    fun secretVaultContractSupportsDependencyInversionAndExplicitNotFoundError() = runTest {
-        val store = mutableMapOf<CredentialRef, String>()
+    fun secretVaultContractSupportsDependencyInversionAndWipesCallbackBuffer() = runTest {
+        val store = mutableMapOf<CredentialRef, CharArray>()
         val inMemoryVault = object : SecretVault {
             override suspend fun put(credentialRef: CredentialRef, secret: CharArray) {
                 require(secret.isNotEmpty()) { "Secret must not be empty" }
-                store[credentialRef] = String(secret)
+                store[credentialRef] = secret.copyOf()
             }
 
             override suspend fun getFingerprint(credentialRef: CredentialRef): String? =
-                store[credentialRef]?.let { SecretFingerprint.mask(it.toCharArray()) }
+                store[credentialRef]?.let { SecretFingerprint.mask(it) }
 
-            override suspend fun <T> withSecret(credentialRef: CredentialRef, block: suspend (secret: String) -> T): T {
-                val value = store[credentialRef] ?: throw SecretNotFoundException(credentialRef)
-                return block(value)
+            override suspend fun <T> withSecret(
+                credentialRef: CredentialRef,
+                block: suspend (secret: CharArray) -> T
+            ): T {
+                val stored = store[credentialRef] ?: throw SecretNotFoundException(credentialRef)
+                val buffer = stored.copyOf()
+                return try {
+                    block(buffer)
+                } finally {
+                    buffer.fill('\u0000')
+                }
             }
 
             override suspend fun delete(credentialRef: CredentialRef) {
-                store.remove(credentialRef)
+                store.remove(credentialRef)?.fill('\u0000')
             }
 
             override suspend fun exists(credentialRef: CredentialRef): Boolean = store.containsKey(credentialRef)
@@ -47,17 +55,39 @@ class SecurityPoliciesAndVaultTest {
         assertNull(inMemoryVault.getFingerprint(ref))
 
         val missingError = try {
-            inMemoryVault.withSecret(ref) { it.length }
+            inMemoryVault.withSecret(ref) { it.size }
             false
         } catch (_: SecretNotFoundException) {
             true
         }
         assertTrue(missingError)
 
-        inMemoryVault.put(ref, "DUMMY_TOKEN_9999".toCharArray())
+        val inputBuffer = "DUMMY_TOKEN_9999".toCharArray()
+        inMemoryVault.put(ref, inputBuffer)
+        inputBuffer.fill('\u0000')
         assertTrue(inMemoryVault.exists(ref))
         assertEquals("••••9999", inMemoryVault.getFingerprint(ref))
-        assertEquals(16, inMemoryVault.withSecret(ref) { it.length })
+
+        var capturedOnSuccess: CharArray? = null
+        val len = inMemoryVault.withSecret(ref) { secret ->
+            capturedOnSuccess = secret
+            secret.size
+        }
+        assertEquals(16, len)
+        assertTrue(capturedOnSuccess!!.all { it == '\u0000' })
+
+        var capturedOnFailure: CharArray? = null
+        val threw = try {
+            inMemoryVault.withSecret(ref) { secret ->
+                capturedOnFailure = secret
+                throw IllegalStateException("simulated failure")
+            }
+            false
+        } catch (_: IllegalStateException) {
+            true
+        }
+        assertTrue(threw)
+        assertTrue(capturedOnFailure!!.all { it == '\u0000' })
 
         inMemoryVault.delete(ref)
         assertFalse(inMemoryVault.exists(ref))
