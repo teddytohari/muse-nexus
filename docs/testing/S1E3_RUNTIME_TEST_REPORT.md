@@ -3,7 +3,7 @@
 **Last updated:** 2026-12-25 (UTC)  
 **Target build:** `MuseHub-Android-v3.7.0.apk`  
 **Execution environment:** Single Android phone (no PC, no ADB, no emulator)  
-**Report status:** **IN PROGRESS (Batch 3 received)** — **`1` `PASS` (`BASE-002`, visible permissions only), `2` `PARTIAL` (`BASE-001`, `BASE-003`), `0` `FAIL`, `0` `BLOCKED`, `47` `NOT RUN`.**
+**Report status:** **IN PROGRESS (Batch 4 received)** — **`1` `PASS` (`BASE-002`, visible permissions only), `3` `PARTIAL` (`BASE-001`, `BASE-003`, `PRO-017`), `0` `FAIL`, `0` `BLOCKED`, `46` `NOT RUN`.**
 
 ---
 
@@ -27,11 +27,11 @@
 | Total test cases in `S1E3_MOBILE_TEST_MATRIX.md` (Suites A–S) | **50** |
 | `PASS` | **1** (`BASE-002` — `Screenshot verified`, visible permissions only) |
 | `FAIL` | **0** |
-| `PARTIAL` | **2** (`BASE-001`, `BASE-003` — not `Runtime verified` for all internal functions) |
+| `PARTIAL` | **3** (`BASE-001`, `BASE-003`, `PRO-017` — not `Runtime verified` for all internal functions) |
 | `BLOCKED` (awaiting license / key / 2nd phone / server / lab) | **0** *(pre-tagged in matrix; confirm during run)* |
-| `NOT RUN` | **47** |
+| `NOT RUN` | **46** |
 
-> **Consistency check:** `1 PASS + 0 FAIL + 2 PARTIAL + 0 BLOCKED + 47 NOT RUN = 50 total`.  
+> **Consistency check:** `1 PASS + 0 FAIL + 3 PARTIAL + 0 BLOCKED + 46 NOT RUN = 50 total`.  
 > **Integrity rule:** Do **not** increment `PASS`, `FAIL`, or `Runtime verified` from static code analysis (`S1-E1`/`S1-E2`). Only update rows when the user supplies real phone observations/evidence (reviewed via ChatGPT → pasted to Antigravity).
 
 ---
@@ -48,7 +48,7 @@
 | F. Task Chain | 4 | 0 | 0 | 0 | 0 | 0 | 4 |
 | G. Scheduled Send | 1 | 0 | 0 | 0 | 0 | 0 | 1 |
 | H. Skill Transfer | 1 | 0 | 0 | 0 | 0 | 0 | 1 |
-| I. Auto Approve | 3 | 0 | 0 | 0 | 0 | 0 | 3 |
+| I. Auto Approve | 3 | 1 | 0 | 0 | 1 | 0 | 2 |
 | J. Team Skills | 2 | 0 | 0 | 0 | 0 | 0 | 2 |
 | K. Analytics & Token Monitoring | 5 | 0 | 0 | 0 | 0 | 0 | 5 |
 | L. AI Lain | 1 | 0 | 0 | 0 | 0 | 0 | 1 |
@@ -59,7 +59,7 @@
 | Q. Calls | 1 | 0 | 0 | 0 | 0 | 0 | 1 |
 | R. WebView Security | 3 | 0 | 0 | 0 | 0 | 0 | 3 |
 | S. Performance & Stability | 4 | 0 | 0 | 0 | 0 | 0 | 4 |
-| **Total** | **50** | **3** | **1** | **0** | **2** | **0** | **47** |
+| **Total** | **50** | **4** | **1** | **0** | **3** | **0** | **46** |
 
 ---
 
@@ -69,7 +69,8 @@
 |---|---|---|---|---|---|---|
 | — | BASE-001 | — | `Screenshot verified` (storage) + `User observed` (device/SW) | Baseline storage captured (`40.61 MB` total); device/SW info supplied (`Xiaomi C65`, Android 15, `6 GB` RAM, WebView `156.08154.107`, MuseHub `3.7.0`). **Not yet `Runtime verified`:** missing battery-mode & device/version screenshots. | — | Attach remaining `BASE-001` screenshots (optional) |
 | — | BASE-002 | — | `Screenshot verified` | Visible App permissions on Xiaomi C65 / Android 15 / MuseHub `3.7.0`: Notifications **`Granted / Diizinkan`**, Microphone **`Denied / Tidak diizinkan`**, Manage app if unused **`Enabled / Aktif`**. **Scope note:** special/other manifest permissions (`SCHEDULE_EXACT_ALARM`, `REQUEST_INSTALL_PACKAGES`, etc.) were not visible on this screenshot and are **not** claimed verified. | 1/1 | — |
-| — | BASE-003 | — | `Screenshot verified` (online & offline dashboards) + `User observed` (closed from Recents, reopened offline, clickable menus/features) | **Online:** dashboard normal, account list & slot info visible. **Offline cold-start** (closed from Recent Apps, Airplane mode ON, reopened): dashboard normal, account list & slot info visible, menus/features clickable. **Scope limit:** network-dependent internal functions not verified offline; ID/EN switch, theme, and Paket Pro check not reported separately. **Not** `Runtime verified` for all internal functions. | 1/1 | Continue Wave 1 (`PRO-017`, `SUP-003`, `BETA-006`, `PRO-020`, `PRO-022`, `PRO-023`) |
+| — | BASE-003 | — | `Screenshot verified` (online & offline dashboards) + `User observed` (closed from Recents, reopened offline, clickable menus/features) | **Online:** dashboard normal, account list & slot info visible. **Offline cold-start** (closed from Recent Apps, Airplane mode ON, reopened): dashboard normal, account list & slot info visible, menus/features clickable. **Scope limit:** network-dependent internal functions not verified offline; ID/EN switch, theme, and Paket Pro check not reported separately. **Not** `Runtime verified` for all internal functions. | 1/1 | — |
+| — | PRO-017 | — | `Screenshot verified` (visible settings sections) + `User observed` (controls not found) + `Static code evidence` (`AutoApprove` defaults `false`/`false`) | Inspected Settings page (`Mode Ringan`, `Notifikasi`, `Sumber Data`, `Data & Sesi`, `Pembaruan`, `Tampilan`); **no** Auto Approve Broadcast or Task Chain controls found; no settings changed. Default OFF supported by `S1-E2` static code, **not** yet verified via UI/runtime. **Do not** claim full Auto Approve tested. | 1/1 | Locate Auto Approve UI surface (if Pro-gated/elsewhere) & continue Wave 1 (`SUP-003`, `BETA-006`, `PRO-020`, `PRO-022`, `PRO-023`) |
 
 ---
 
@@ -87,4 +88,5 @@
 | Batch 0 | 2026-12-25 | — (kit initialized) | Zero runtime tests run yet | `8035da9` |
 | Batch 1 | 2026-12-25 | `BASE-001` (`PARTIAL`) | Storage `Screenshot verified`; device/SW `User observed`; **not** `Runtime verified` yet (battery mode + version/device screenshots pending) | `b30e5cb` |
 | Batch 2 | 2026-12-25 | `BASE-002` (`PASS` — visible permissions only) | `Screenshot verified`: Notifications Granted, Microphone Denied, Manage app if unused Enabled. Does **not** cover non-displayed manifest/special permissions. | `c2f2b00` |
-| Batch 3 | 2026-12-25 | `BASE-003` (`PARTIAL`) | Online/offline dashboards `Screenshot verified`; cold-start offline & clickable menus `User observed`. Network-dependent internal functions not verified offline. | *This commit* |
+| Batch 3 | 2026-12-25 | `BASE-003` (`PARTIAL`) | Online/offline dashboards `Screenshot verified`; cold-start offline & clickable menus `User observed`. Network-dependent internal functions not verified offline. | `38df219` |
+| Batch 4 | 2026-12-25 | `PRO-017` (`PARTIAL`) | Settings sections `Screenshot verified`; Auto Approve Broadcast/Task Chain controls not found (`User observed`); defaults `false`/`false` supported by `Static code evidence` (`S1-E2`). Not yet UI/runtime verified. | *This commit* |

@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-25 (UTC)  
 **Target build:** `MuseHub-Android-v3.7.0.apk` (SHA-256 `1b9532c8...51694f` verified in `S1-E1`)  
-**Runtime evidence collected so far:** **`1` `PASS` (`EV-002` / `BASE-002`, visible permissions only), `2` `PARTIAL` (`EV-001` / `BASE-001`, `EV-003` / `BASE-003`)**, `0` `FAIL`, `0` `BLOCKED`, `47` `NOT RUN`. *(No test marked `Runtime verified` for all internal functions.)*
+**Runtime evidence collected so far:** **`1` `PASS` (`EV-002` / `BASE-002`, visible permissions only), `3` `PARTIAL` (`EV-001` / `BASE-001`, `EV-003` / `BASE-003`, `EV-027` / `PRO-017`)**, `0` `FAIL`, `0` `BLOCKED`, `46` `NOT RUN`. *(No test marked `Runtime verified` for all internal functions.)*
 
 ---
 
@@ -50,7 +50,7 @@
 | EV-024 | PRO-025 | F | — | — | — | **NOT RUN** | `Static code evidence` only | `rantai.json` single atomic file | *Pending* | — |
 | EV-025 | SUP-002 | G | — | — | — | **NOT RUN** | `Static code evidence` only | `JadwalKirimReceiver` queues `antre-broadcast` (no auto-send) | *Pending* | — |
 | EV-026 | PRO-010 | H | — | — | — | **NOT RUN** | `Static code evidence` only | `TransferSkill.teksTransfer()` prompt-only (no `.md` file) | *Pending* | — |
-| EV-027 | PRO-017 | I | — | — | — | **NOT RUN** | `Static code evidence` only | `AutoApprove` defaults `false`/`false` | *Pending* | — |
+| EV-027 | PRO-017 | I | 2026-12-25 | Xiaomi C65 / Android 15 / RAM `6 GB` / MuseHub `3.7.0` | *TBD* | **`PARTIAL`** | `Screenshot verified` (visible settings sections) + `User observed` (controls not found) + `Static code evidence` (`false`/`false`) | `AutoApprove` defaults `broadcast=false`, `rantai=false` (`S1-E2`) | Settings screenshot shows `Mode Ringan`, `Notifikasi`, `Sumber Data`, `Data & Sesi`, `Pembaruan`, `Tampilan`. Auto Approve Broadcast & Task Chain controls not found; no settings changed. Default OFF supported statically, **not** yet UI/runtime verified; full Auto Approve behavior **not** tested. | User-provided Settings screenshot (not committed to Git) + user observation note |
 | EV-028 | PRO-018 | I | — | — | — | **NOT RUN** | `Static code evidence` only | Strictly 2 rules (`broadcast`, `rantai`) | *Pending* | — |
 | EV-029 | PRO-019 | I | — | — | — | **NOT RUN** | — | — | *Pending* | — |
 | EV-030 | PRO-011 | J | — | — | — | **NOT RUN** | `Static code evidence` only | 213 catalogue vs 214 `.md` (extra `remotion.md`) | *Pending* | — |

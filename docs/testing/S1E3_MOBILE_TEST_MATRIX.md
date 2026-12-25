@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-25 (UTC)  
 **Target build:** `MuseHub-Android-v3.7.0.apk` (installed on single Android phone)  
-**Execution status:** **`1` `PASS` (`BASE-002`, visible permissions only), `2` `PARTIAL` (`BASE-001`, `BASE-003`), `0` `FAIL`, `0` `BLOCKED`, `47` `NOT RUN`** (zero unverified claims; no other test altered).  
+**Execution status:** **`1` `PASS` (`BASE-002`, visible permissions only), `3` `PARTIAL` (`BASE-001`, `BASE-003`, `PRO-017`), `0` `FAIL`, `0` `BLOCKED`, `46` `NOT RUN`** (zero unverified claims; no other test altered).  
 **ID consistency:** Reuses `PRO-001`–`PRO-028`, `SUP-001`–`SUP-004`, and `BETA-001`–`BETA-006` verbatim from existing matrices; adds `BASE-*`, `SLOT-*`, `VAULT-*`, `BC-*`, `SEC-*`, `PERF-*` only for new mobile-only gaps.
 
 ## Prerequisite Tags
@@ -77,7 +77,7 @@
 ## I. Auto Approve
 | ID | Req | Sev | Test | Phone Steps (No ADB) | Expected Result | Evidence Needed | Status |
 |---|---|---|---|---|---|---|---|
-| PRO-017 | `[1-HP]` | S0 | Default OFF on fresh/unmodified state | Open Auto Approve settings without changing toggles → screenshot | Both `Broadcast` and `Task Chain` toggles are **OFF** by default | Screenshot | **NOT RUN** |
+| PRO-017 | `[1-HP]` | S0 | Default OFF on fresh/unmodified state | Open Auto Approve settings without changing toggles → screenshot | Both `Broadcast` and `Task Chain` toggles are **OFF** by default | Screenshot | **`PARTIAL`** *(Settings sections `Screenshot verified`: `Mode Ringan`, `Notifikasi`, `Sumber Data`, `Data & Sesi`, `Pembaruan`, `Tampilan`. Auto Approve Broadcast/Task Chain controls not found `User observed`; no settings changed. Default OFF `false`/`false` supported by `Static code evidence` (`S1-E2`), **not** yet verified via UI/runtime. Whole Auto Approve feature **not** claimed tested.)* |
 | PRO-018 | `[1-HP + Pro]` | S0 | Rule scope isolation | Enable **only** `Broadcast` auto-approve → trigger Broadcast (skips app confirm?) → trigger Task Chain (must prompt!) → trigger Muse permission (must prompt!) | Only enabled in-app dialog skipped; Task Chain & Muse permissions still ask user | Screen recording / screenshots | **NOT RUN** |
 | PRO-019 | `[1-HP + Pro]` | S1 | Disable & audit check | Check history/logs after `PRO-018` → disable toggle → re-run Broadcast | Action traceable; disabling immediately restores confirmation prompt | Screenshots | **NOT RUN** |
 
