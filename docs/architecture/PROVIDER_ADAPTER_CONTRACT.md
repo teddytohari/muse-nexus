@@ -143,13 +143,15 @@ interface ProviderAdapter {
 
 ```kotlin
 interface SecretVault {
-    suspend fun put(credentialRef: String, secret: CharArray)
-    suspend fun getFingerprint(credentialRef: String): String? // mis. "••••a1b2"
-    suspend fun <T> withSecret(credentialRef: String, block: suspend (secret: String) -> T): T
-    suspend fun delete(credentialRef: String)
-    suspend fun exists(credentialRef: String): Boolean
+    suspend fun put(credentialRef: CredentialRef, secret: CharArray)
+    suspend fun getFingerprint(credentialRef: CredentialRef): String? // mis. "••••a1b2"
+    suspend fun <T> withSecret(credentialRef: CredentialRef, block: suspend (secret: CharArray) -> T): T
+    suspend fun delete(credentialRef: CredentialRef)
+    suspend fun exists(credentialRef: CredentialRef): Boolean
 }
 ```
+
+> **Kewajiban keamanan:** Implementasi wajib membersihkan buffer `CharArray` sementara (`fill('\u0000')`) di blok `finally` segera setelah callback selesai atau gagal, tidak menyimpan salinan secret yang tidak diperlukan, dan tidak pernah memasukkan secret ke log/exception/`toString()`. Zeroization JVM tetap *best-effort* (bukan jaminan mutlak terhadap seluruh salinan memori GC/OS).
 
 ---
 

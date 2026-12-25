@@ -48,7 +48,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run Gradle checks, unit tests, and assembleDebug
-        run: ./gradlew check test assembleDebug --no-daemon --stacktrace
+        run: ./gradlew :core-security:test :core-data:test check test assembleDebug :core-security:compileDebugAndroidTestKotlin :core-data:compileDebugAndroidTestKotlin --no-daemon --stacktrace
 
       - name: Print unit test summary
         if: always()

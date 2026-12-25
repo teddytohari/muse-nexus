@@ -24,7 +24,7 @@
 - **Note Deprecated Library:** Hindari ketergantungan pada API `androidx.security:security-crypto` (`EncryptedSharedPreferences`) yang telah dideprecate; gunakan integrasi Keystore AES-GCM langsung yang transparan, kecil, dan dapat diuji dengan baik.
 - **Exposure Minimization:**
   - `SecretVault.getFingerprint(ref)` hanya mengembalikan suffix pendek (mis. `••••a1b2`).
-  - `SecretVault.withSecret(ref) { secret -> ... }` membatasi masa hidup secret hanya selama eksekusi request tunggal.
+  - `SecretVault.withSecret(ref) { secret: CharArray -> ... }` membatasi masa hidup secret hanya selama eksekusi request tunggal; implementasi wajib membersihkan buffer sementara (`fill('\u0000')`) di blok `finally` (dengan catatan *best-effort*, bukan jaminan zeroization sempurna terhadap seluruh salinan memori JVM).
   - Field input API key di Compose memakai `PasswordVisualTransformation` dengan tombol *show/hide* sementara yang otomatis tertutup saat berpindah layar.
 - **Android Backup Exclusion:** Konfigurasikan `android:allowBackup="false"` (atau aturan `data_extraction_rules.xml` & `backup_rules.xml` eksplisit yang mengecualikan `noBackupFilesDir` dan `databases/`) agar secret dan riwayat sensitif tidak terunggah otomatis ke backup cloud OS.
 - **Deletion:** Penghapusan API key menghapus entry ciphertext dari `noBackupFilesDir` dan melepaskan `credentialRef` dari `provider_configs` secara atomik.
