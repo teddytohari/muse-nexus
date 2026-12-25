@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-25 (UTC)  
 **Target build:** `MuseHub-Android-v3.7.0.apk` (SHA-256 `1b9532c8...51694f` verified in `S1-E1`)  
-**Runtime evidence collected so far:** **`0` items** (all tests `NOT RUN`).
+**Runtime evidence collected so far:** **`1` partial item (`EV-001` / `BASE-001`)**; `49` tests `NOT RUN`. *(0 tests marked `Runtime verified` yet.)*
 
 ---
 
@@ -24,7 +24,7 @@
 
 | EvID | Test ID | Suite | Date (WIB) | Device / Android / WebView | Tier | Status | Evidence Level | Static Context (NOT runtime proof) | User Actual Result Summary | Redacted Artifact Ref |
 |---|---|---|---|---|---|---|---|---|---|---|
-| EV-001 | BASE-001 | A | — | — | — | **NOT RUN** | `Static code evidence` only | Manifest `v3.7.0` (`versionCode=71`, minSdk 28, targetSdk 34) | *Pending* | — |
+| EV-001 | BASE-001 | A | 2026-12-25 | Xiaomi C65 / Android 15 / WebView `156.08154.107` *(User observed)* | *TBD* | **`PARTIAL`** | `Screenshot verified` (storage) + `User observed` (device/SW); **NOT** `Runtime verified` | Manifest `v3.7.0` (`versionCode=71`, minSdk 28, targetSdk 34) | RAM `6 GB`, MuseHub `3.7.0` (`User observed`). Storage (`Screenshot verified`): App size `11.25 MB`, User data `29.36 MB`, Cache `11.98 MB`, Total `40.61 MB` *(note: `11.25 + 29.36 = 40.61 MB`, cache included/nested in user data per Android UI)*. Missing battery-mode & device/version screenshots. | User-provided Android storage screenshot (not committed to Git) + user-provided device/software note |
 | EV-002 | BASE-002 | A | — | — | — | **NOT RUN** | `Static code evidence` only | 7 permissions declared incl. `REQUEST_INSTALL_PACKAGES` | *Pending* | — |
 | EV-003 | BASE-003 | A | — | — | — | **NOT RUN** | — | — | *Pending* | — |
 | EV-004 | SUP-003 | A | — | — | — | **NOT RUN** | `Static code evidence` only | Starter kit notes Decisions non-Pro | *Pending* | — |

@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-25 (UTC)  
 **Target build:** `MuseHub-Android-v3.7.0.apk` (installed on single Android phone)  
-**Execution status:** **ALL TESTS `NOT RUN`** (zero actual results fabricated).  
+**Execution status:** **`1` `PARTIAL` (`BASE-001`), `49` `NOT RUN`** (zero unverified claims; no other test altered).  
 **ID consistency:** Reuses `PRO-001`–`PRO-028`, `SUP-001`–`SUP-004`, and `BETA-001`–`BETA-006` verbatim from existing matrices; adds `BASE-*`, `SLOT-*`, `VAULT-*`, `BC-*`, `SEC-*`, `PERF-*` only for new mobile-only gaps.
 
 ## Prerequisite Tags
@@ -19,7 +19,7 @@
 ## A. Application Baseline
 | ID | Req | Sev | Test | Phone Steps (No ADB) | Expected Result | Evidence Needed | Status |
 |---|---|---|---|---|---|---|---|
-| BASE-001 | `[1-HP]` | S2 | App version & baseline info | Settings → Apps → Muse Hub → check version, storage, battery mode; check About phone (model/Android/RAM) & WebView version | Displays `v3.7.0`; baseline MB & device profile recorded | Screenshot + note | **NOT RUN** |
+| BASE-001 | `[1-HP]` | S2 | App version & baseline info | Settings → Apps → Muse Hub → check version, storage, battery mode; check About phone (model/Android/RAM) & WebView version | Displays `v3.7.0`; baseline MB & device profile recorded | Screenshot + note | **`PARTIAL`** *(Storage `Screenshot verified`: App `11.25 MB`, User data `29.36 MB`, Cache `11.98 MB`, Total `40.61 MB`. Device/SW `User observed`: Xiaomi C65, Android `15`, RAM `6 GB`, WebView `156.08154.107`, MuseHub `3.7.0`. Missing battery-mode & device/version screenshots → **not** `Runtime verified` yet.)* |
 | BASE-002 | `[1-HP]` | S1 | Permissions baseline | Settings → Apps → Muse Hub → Permissions → record every Granted/Denied permission | Only expected permissions requested; `RECORD_AUDIO`/`POST_NOTIFICATIONS`/Exact Alarm remain user-controlled | Screenshot | **NOT RUN** |
 | BASE-003 | `[1-HP]` | S2 | Fresh UI, language & offline start | Toggle Airplane mode → open app → inspect home screen, ID/EN language switch, theme, and Paket Pro comparison | App loads cleanly offline without crash; truthful error if network check fails | Screenshots | **NOT RUN** |
 | SUP-003 | `[1-HP]` | S1 | Decisions Inbox (Free tier) | Open Decisions menu on Free tier; if an account triggers a permission card, test Allow Once / Reject | Accessible without Pro; clean text; decision routes strictly to exact account | Screenshot + note | **NOT RUN** |

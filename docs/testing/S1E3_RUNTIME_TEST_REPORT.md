@@ -3,19 +3,20 @@
 **Last updated:** 2026-12-25 (UTC)  
 **Target build:** `MuseHub-Android-v3.7.0.apk`  
 **Execution environment:** Single Android phone (no PC, no ADB, no emulator)  
-**Report status:** **AWAITING FIRST USER TEST WAVE** — **zero runtime tests executed.**
+**Report status:** **IN PROGRESS (Batch 1 received)** — **`1` `PARTIAL` (`BASE-001`), `49` `NOT RUN`, `0` `Runtime verified`.**
 
 ---
 
-## 1. Test Device Profile *(To Be Filled After `BASE-001`)*
+## 1. Test Device Profile *(Partially Populated from `BASE-001`)*
 
-- Device Brand / Model: *TBD*
-- Android Version: *TBD*
-- Total RAM: *TBD*
-- Android System WebView Version: *TBD*
-- MuseHub Version: `3.7.0` *(user reported installed; confirm via `BASE-001`)*
+- Device Brand / Model: **`Xiaomi C65`** *(User observed)*
+- Android Version: **`15`** *(User observed)*
+- Total RAM: **`6 GB`** *(User observed)*
+- Android System WebView Version: **`156.08154.107`** *(User observed — recorded verbatim)*
+- MuseHub Version: **`3.7.0`** *(User observed)*
 - License Tier Tested: *TBD (Free / Pro)*
-- Battery Optimization Setting: *TBD*
+- Battery Optimization Setting: *TBD (not yet supplied)*
+- Storage Baseline (`Screenshot verified`): App size **`11.25 MB`**, User data **`29.36 MB`**, Cache **`11.98 MB`**, Total storage **`40.61 MB`** *(note: `11.25 + 29.36 = 40.61 MB`; cache appears included in user data as displayed by Android).*
 
 ---
 
@@ -26,9 +27,9 @@
 | Total test cases in `S1E3_MOBILE_TEST_MATRIX.md` (Suites A–S) | **50** |
 | `PASS` (`Runtime verified`) | **0** |
 | `FAIL` | **0** |
-| `PARTIAL` | **0** |
+| `PARTIAL` | **1** (`BASE-001`) |
 | `BLOCKED` (awaiting license / key / 2nd phone / server / lab) | **0** *(pre-tagged in matrix; confirm during run)* |
-| `NOT RUN` | **50** |
+| `NOT RUN` | **49** |
 
 > **Integrity rule:** Do **not** increment `PASS`, `FAIL`, or `Runtime verified` from static code analysis (`S1-E1`/`S1-E2`). Only update rows when the user supplies real phone observations/evidence (reviewed via ChatGPT → pasted to Antigravity).
 
@@ -38,7 +39,7 @@
 
 | Suite | Tests | Executed | Pass | Fail | Partial | Blocked | Not Run |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| A. Application Baseline | 4 | 0 | 0 | 0 | 0 | 0 | 4 |
+| A. Application Baseline | 4 | 1 | 0 | 0 | 1 | 0 | 3 |
 | B. Account Slots | 3 | 0 | 0 | 0 | 0 | 0 | 3 |
 | C. API Key Vault | 5 | 0 | 0 | 0 | 0 | 0 | 5 |
 | D. Pro License | 4 | 0 | 0 | 0 | 0 | 0 | 4 |
@@ -57,21 +58,22 @@
 | Q. Calls | 1 | 0 | 0 | 0 | 0 | 0 | 1 |
 | R. WebView Security | 3 | 0 | 0 | 0 | 0 | 0 | 3 |
 | S. Performance & Stability | 4 | 0 | 0 | 0 | 0 | 0 | 4 |
-| **Total** | **50** | **0** | **0** | **0** | **0** | **0** | **50** |
+| **Total** | **50** | **1** | **0** | **0** | **1** | **0** | **49** |
 
 ---
 
-## 4. Runtime Findings Log *(Empty Until Wave 1 Begins)*
+## 4. Runtime Findings Log
 
 | Finding ID | Test ID | Severity | Evidence Level | Summary | Repro Rate | Next Action |
 |---|---|---|---|---|---|---|
-| — | — | — | — | *No runtime findings recorded yet.* | — | Run Wave 1 (`BASE-001`–`003`, `PRO-017`, `SUP-003`, `BETA-006`, `PRO-020`, `PRO-022`, `PRO-023`) |
+| — | BASE-001 | — | `Screenshot verified` (storage) + `User observed` (device/SW) | Baseline storage captured (`40.61 MB` total); device/SW info supplied (`Xiaomi C65`, Android 15, `6 GB` RAM, WebView `156.08154.107`, MuseHub `3.7.0`). **Not yet `Runtime verified`:** missing battery-mode & device/version screenshots. | — | Attach remaining `BASE-001` screenshots (optional) & continue Wave 1 (`BASE-002`, `BASE-003`, `PRO-017`, `SUP-003`, `BETA-006`, `PRO-020`, `PRO-022`, `PRO-023`) |
 
 ---
 
-## 5. Manual Performance Snapshot *(Empty Until `PRO-028` / `PERF-001`–`003`)*
+## 5. Manual Performance Snapshot *(Storage Baseline Only; RAM/Battery Pending)*
 
-Record raw Android Settings numbers using the template in [S1E3_MANUAL_PERFORMANCE_GUIDE.md](S1E3_MANUAL_PERFORMANCE_GUIDE.md).
+- **Storage Start (`BASE-001`, `Screenshot verified`):** App `11.25 MB` | User data `29.36 MB` | Cache `11.98 MB` | Total `40.61 MB`
+- **RAM / Battery / Thermal (`PRO-028`, `PERF-001`–`003`):** *Not yet recorded (`NOT RUN`).* Use template in [S1E3_MANUAL_PERFORMANCE_GUIDE.md](S1E3_MANUAL_PERFORMANCE_GUIDE.md).
 
 ---
 
@@ -79,4 +81,5 @@ Record raw Android Settings numbers using the template in [S1E3_MANUAL_PERFORMAN
 
 | Batch | Date (WIB) | Tests Submitted | Reviewer Notes | Commit SHA |
 |---|---|---|---|---|
-| Batch 0 | 2026-12-25 | — (kit initialized) | Zero runtime tests run yet | *Initial S1-E3 commit* |
+| Batch 0 | 2026-12-25 | — (kit initialized) | Zero runtime tests run yet | `8035da9` |
+| Batch 1 | 2026-12-25 | `BASE-001` (`PARTIAL`) | Storage `Screenshot verified`; device/SW `User observed`; **not** `Runtime verified` yet (battery mode + version/device screenshots pending) | *This commit* |
