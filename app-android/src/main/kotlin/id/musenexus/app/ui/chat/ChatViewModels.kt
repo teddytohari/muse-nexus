@@ -403,70 +403,82 @@ class ChatDetailViewModel(
 
         // Launch inside viewModelScope so leaving the screen cancels the HTTP call cleanly
         viewModelScope.launch {
-            container.ensureAdapterRegistered(providerCfg)
-            val effectiveCaps = container.providerAdapterRegistry.resolveModelCapabilities(
-                providerId = providerCfg.id,
-                config = providerCfg,
-                modelId = ModelId(modelIdStr)
-            )
-            val execRunId = ExecutionRunId("chat_${UUID.randomUUID()}")
-            val idemKey = IdempotencyKey("idem_${UUID.randomUUID()}")
-            val request = ChatExecutionRequest(
-                executionRunId = execRunId,
-                idempotencyKey = idemKey,
-                providerConfig = providerCfg,
-                generationRequest = GenerationRequest(
+            try {
+                container.ensureAdapterRegistered(providerCfg)
+                val effectiveCaps = container.providerAdapterRegistry.resolveModelCapabilities(
+                    providerId = providerCfg.id,
+                    config = providerCfg,
+                    modelId = ModelId(modelIdStr)
+                )
+                val execRunId = ExecutionRunId("chat_${UUID.randomUUID()}")
+                val idemKey = IdempotencyKey("idem_${UUID.randomUUID()}")
+                val request = ChatExecutionRequest(
+                    executionRunId = execRunId,
                     idempotencyKey = idemKey,
-                    modelId = ModelId(modelIdStr),
-                    messages = historyMessages,
-                    systemPrompt = if (effectiveCaps.supportsSystemPrompt) agent?.systemPrompt?.takeIf { it.isNotBlank() } else null,
-                    temperature = if (effectiveCaps.supportsTemperature) agent?.temperature else null,
-                    maxOutputTokens = agent?.maxOutputTokens,
-                    stream = effectiveCaps.supportsStreaming
-                ),
-                conversationId = convId,
-                userMessageId = if (persistUserMessage) MessageId("msg_u_${UUID.randomUUID()}") else null,
-                assistantMessageId = MessageId("msg_a_${UUID.randomUUID()}"),
-                userPromptToPersist = if (persistUserMessage) userText else null
-            )
-            val exec = container.chatExecutionEngine.start(viewModelScope, request)
-            activeExecution = exec
-            activeObserverJob?.cancel()
-            activeObserverJob = launch {
-                exec.state.collect { runState ->
-                    val streamingActive = runState.lifecycleState == ChatLifecycleState.QUEUED ||
-                        runState.lifecycleState == ChatLifecycleState.RUNNING ||
-                        runState.lifecycleState == ChatLifecycleState.STREAMING
+                    providerConfig = providerCfg,
+                    generationRequest = GenerationRequest(
+                        idempotencyKey = idemKey,
+                        modelId = ModelId(modelIdStr),
+                        messages = historyMessages,
+                        systemPrompt = if (effectiveCaps.supportsSystemPrompt) agent?.systemPrompt?.takeIf { it.isNotBlank() } else null,
+                        temperature = if (effectiveCaps.supportsTemperature) agent?.temperature else null,
+                        maxOutputTokens = agent?.maxOutputTokens,
+                        stream = effectiveCaps.supportsStreaming
+                    ),
+                    conversationId = convId,
+                    userMessageId = if (persistUserMessage) MessageId("msg_u_${UUID.randomUUID()}") else null,
+                    assistantMessageId = MessageId("msg_a_${UUID.randomUUID()}"),
+                    userPromptToPersist = if (persistUserMessage) userText else null
+                )
+                val exec = container.chatExecutionEngine.start(viewModelScope, request)
+                activeExecution = exec
+                activeObserverJob?.cancel()
+                activeObserverJob = launch {
+                    exec.state.collect { runState ->
+                        val streamingActive = runState.lifecycleState == ChatLifecycleState.QUEUED ||
+                            runState.lifecycleState == ChatLifecycleState.RUNNING ||
+                            runState.lifecycleState == ChatLifecycleState.STREAMING
 
-                    val reportedUsage = if (runState.usage.source == UsageSource.REPORTED_BY_PROVIDER) {
-                        runState.usage
-                    } else {
-                        _uiState.value.latestReportedUsage
-                    }
+                        val reportedUsage = if (runState.usage.source == UsageSource.REPORTED_BY_PROVIDER) {
+                            runState.usage
+                        } else {
+                            _uiState.value.latestReportedUsage
+                        }
 
-                    _uiState.update { cur ->
-                        cur.copy(
-                            isStreaming = streamingActive,
-                            streamingText = if (streamingActive) runState.outputText else "",
-                            streamingUsage = runState.usage,
-                            latestReportedUsage = reportedUsage,
-                            lastError = runState.error?.let { err ->
-                                err.copy(
-                                    sanitizedMessage = RedactionPolicy.redact(err.sanitizedMessage),
-                                    recoveryHint = RedactionPolicy.redact(err.recoveryHint)
-                                )
-                            },
-                            lastFailedUserPrompt = if (runState.lifecycleState == ChatLifecycleState.COMPLETED) {
-                                null
-                            } else {
-                                cur.lastFailedUserPrompt
-                            }
-                        )
+                        _uiState.update { cur ->
+                            cur.copy(
+                                isStreaming = streamingActive,
+                                streamingText = if (streamingActive) runState.outputText else "",
+                                streamingUsage = runState.usage,
+                                latestReportedUsage = reportedUsage,
+                                lastError = runState.error?.let { err ->
+                                    err.copy(
+                                        sanitizedMessage = RedactionPolicy.redact(err.sanitizedMessage),
+                                        recoveryHint = RedactionPolicy.redact(err.recoveryHint)
+                                    )
+                                },
+                                lastFailedUserPrompt = if (runState.lifecycleState == ChatLifecycleState.COMPLETED) {
+                                    null
+                                } else {
+                                    cur.lastFailedUserPrompt
+                                }
+                            )
+                        }
                     }
                 }
+                exec.awaitCompletion()
+                activeExecution = null
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (ex: Exception) {
+                activeExecution = null
+                _uiState.update {
+                    it.copy(
+                        isStreaming = false,
+                        generalError = RedactionPolicy.redact(ex.message ?: "Gagal memulai pengiriman pesan.")
+                    )
+                }
             }
-            exec.awaitCompletion()
-            activeExecution = null
         }
     }
 

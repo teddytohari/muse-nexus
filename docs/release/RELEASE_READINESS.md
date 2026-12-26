@@ -48,7 +48,7 @@
 
 ## 3. Panduan Singkat Instalasi & Pengujian
 
-Lihat [RELEASE_README.md](file:///home/antigravity/teddytohari/muse-nexus/docs/release/RELEASE_README.md) *(catatan: `README.md` root dipertahankan utuh sebagai dokumen Stage 1 Starter Kit)*.
+Lihat [RELEASE_README.md](RELEASE_README.md) *(catatan: `README.md` root dipertahankan utuh sebagai dokumen Stage 1 Starter Kit)*.
 
 ---
 

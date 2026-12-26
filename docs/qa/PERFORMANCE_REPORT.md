@@ -11,9 +11,9 @@
 
 | Artifact | Target Awal | Hasil Aktual | Sumber Bukti |
 |---|---|---|---|
-| Debug APK (`muse-nexus-debug-apk`) | < 20 MB | Batch 5 baseline: `11.838.384 byte` (~11,3 MB) — *nilai Batch 6 dilaporkan dari CI terbaru* | GitHub Actions artifact `17899077726` |
-| Release APK unsigned (`muse-nexus-release-unsigned-apk`, R8 minify + shrinkResources) | < 8 MB | *(diisi setelah CI Batch 6 selesai)* | GitHub Actions CI Batch 6 |
-| Release AAB unsigned (`muse-nexus-release-aab`) | < 8 MB | *(diisi setelah CI Batch 6 selesai)* | GitHub Actions CI Batch 6 |
+| Debug APK (`muse-nexus-debug-apk`) | < 20 MB | `12 MB` di disk (`11.848.070 byte` ZIP artifact) | GitHub Actions run `51926806553`, artifact `17904241488` |
+| Release APK unsigned (`muse-nexus-release-unsigned-apk`, R8 minify + shrinkResources) | < 8 MB | `2,0 MB` di disk (`1.749.821 byte` ZIP artifact) | GitHub Actions run `51926806553`, artifact `17903299954` |
+| Release AAB unsigned (`muse-nexus-release-aab`) | < 8 MB | `4,5 MB` di disk (`4.565.818 byte` ZIP artifact) | GitHub Actions run `51926806553`, artifact `17904610206` |
 
 ---
 

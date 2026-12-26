@@ -517,9 +517,11 @@ class ProviderEditorViewModel(
         viewModelScope.launch {
             try {
                 val providerId = ProviderId(id)
+                val refToDelete = container.providerConfigRepository.getById(providerId)?.credentialRef
+                    ?: existingCredentialRef
                 // Delete DB row FIRST so FK RESTRICT failure never wipes the user's Vault credential.
                 container.providerConfigRepository.delete(providerId)
-                existingCredentialRef?.let { ref ->
+                refToDelete?.let { ref ->
                     container.secretVault.delete(ref)
                 }
                 container.providerAdapterRegistry.unregister(providerId)
@@ -548,8 +550,8 @@ class ProviderEditorViewModel(
     private fun buildSafeCredentialAlias(providerId: String): String {
         val digest = java.security.MessageDigest.getInstance("SHA-256")
             .digest(providerId.toByteArray(Charsets.UTF_8))
-        val hashSuffix = digest.take(4).joinToString("") { "%02x".format(it) }
-        val safe = providerId.lowercase().replace(Regex("[^a-z0-9_-]"), "_").take(40).ifEmpty { "provider" }
+        val hashSuffix = digest.take(4).joinToString("") { String.format(java.util.Locale.ROOT, "%02x", it) }
+        val safe = providerId.lowercase(java.util.Locale.ROOT).replace(Regex("[^a-z0-9_-]"), "_").take(40).ifEmpty { "provider" }
         return "key_${safe}_$hashSuffix"
     }
 
