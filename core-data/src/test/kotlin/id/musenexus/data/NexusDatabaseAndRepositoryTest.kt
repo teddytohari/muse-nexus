@@ -78,6 +78,7 @@ class NexusDatabaseAndRepositoryTest {
     private lateinit var taskChainRepo: RoomTaskChainRepository
     private lateinit var presetRepo: RoomPromptPresetRepository
     private lateinit var executionRepo: RoomExecutionRunRepository
+    private lateinit var broadcastRepo: RoomBroadcastRepository
 
     private val defaultCaps = ProviderCapabilities(
         supportsStreaming = true,
@@ -103,6 +104,7 @@ class NexusDatabaseAndRepositoryTest {
         taskChainRepo = RoomTaskChainRepository(db)
         presetRepo = RoomPromptPresetRepository(db)
         executionRepo = RoomExecutionRunRepository(db)
+        broadcastRepo = RoomBroadcastRepository(db)
     }
 
     @After

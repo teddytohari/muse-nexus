@@ -47,8 +47,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -556,10 +556,11 @@ class TaskChainExecutor(
         control: ChainControl,
         runId: TaskChainRunId
     ) {
-        val supervisor = SupervisorJob(scope.coroutineContext[Job])
-        control.activeJob = scope.launch(supervisor) {
+        control.activeJob = scope.launch {
             try {
-                executeChainLoop(control, runId)
+                supervisorScope {
+                    executeChainLoop(control, runId)
+                }
             } catch (ex: CancellationException) {
                 withContext(NonCancellable) {
                     finalizeCanceledUnderLock(control, runId)

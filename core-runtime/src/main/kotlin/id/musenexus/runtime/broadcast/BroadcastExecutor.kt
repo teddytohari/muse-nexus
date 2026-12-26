@@ -33,7 +33,9 @@ import id.musenexus.runtime.resource.ResourceQueueFullException
 import id.musenexus.runtime.resource.SlotPermit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CompletableJob
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
@@ -269,8 +271,7 @@ class BroadcastExecutor(
 
         override val broadcastRunId: BroadcastRunId = request.broadcastRunId
 
-        private val supervisor = SupervisorJob(parentScope.coroutineContext[Job])
-        private val broadcastScope = CoroutineScope(parentScope.coroutineContext + supervisor)
+        private var batchSupervisor: CompletableJob? = null
         private val stateMutex = Mutex()
         private val targetJobs = mutableMapOf<String, Job>()
         private val targetDefs = request.targets.associateBy { it.targetId }
@@ -291,22 +292,32 @@ class BroadcastExecutor(
         )
         override val state: StateFlow<BroadcastSnapshot> = _state.asStateFlow()
 
+        private fun ensureBatchScopeLocked(): CoroutineScope {
+            val existing = batchSupervisor
+            val sup = if (existing != null && existing.isActive) {
+                existing
+            } else {
+                SupervisorJob(parentScope.coroutineContext[Job]).also { batchSupervisor = it }
+            }
+            return CoroutineScope(parentScope.coroutineContext + sup)
+        }
+
         suspend fun launchInitialTargets() {
             launchTargets(request.targets)
         }
 
         suspend fun launchTargets(targetsToLaunch: List<BroadcastTarget>) {
-            for (target in targetsToLaunch) {
-                launchTargetLockedOrSync(target)
-            }
-        }
-
-        private suspend fun launchTargetLockedOrSync(target: BroadcastTarget) {
+            if (targetsToLaunch.isEmpty()) return
+            val jobsToStart = mutableListOf<Job>()
             stateMutex.withLock {
                 if (cancelAllRequested) return
-                val job = launchTargetInternalLocked(target)
-                targetJobs[target.targetId] = job
+                for (target in targetsToLaunch) {
+                    val job = launchTargetInternalLocked(target)
+                    targetJobs[target.targetId] = job
+                    jobsToStart.add(job)
+                }
             }
+            jobsToStart.forEach { it.start() }
         }
 
         override suspend fun cancelTarget(targetId: String) {
@@ -344,7 +355,7 @@ class BroadcastExecutor(
         }
 
         override suspend fun retryTarget(targetId: String) {
-            stateMutex.withLock {
+            val jobToStart: Job? = stateMutex.withLock {
                 val target = targetDefs[targetId]
                     ?: throw IllegalArgumentException("Unknown broadcast target '$targetId'")
                 val current = snapshots[targetId]
@@ -353,7 +364,7 @@ class BroadcastExecutor(
                     current.status != BroadcastItemStatus.INTERRUPTED &&
                     current.status != BroadcastItemStatus.CANCELED
                 ) {
-                    return
+                    return@withLock null
                 }
                 cancelAllRequested = false
                 snapshots[targetId] = current.copy(
@@ -368,7 +379,9 @@ class BroadcastExecutor(
                 persistAndPublishLocked()
                 val job = launchTargetInternalLocked(target)
                 targetJobs[targetId] = job
+                job
             }
+            jobToStart?.start()
         }
 
         override suspend fun awaitCompletion() {
@@ -382,7 +395,7 @@ class BroadcastExecutor(
         }
 
         private fun launchTargetInternalLocked(target: BroadcastTarget): Job =
-            broadcastScope.launch {
+            ensureBatchScopeLocked().launch(start = CoroutineStart.LAZY) {
                 val runId = ExecutionRunId(idGenerator.nextId("bc_exec"))
                 val idempotencyKey = IdempotencyKey(idGenerator.nextId("bc_idem"))
                 val startedAt = maxOf(clock.nowEpochMs(), createdAt)
@@ -612,6 +625,20 @@ class BroadcastExecutor(
                         }
                     }
                     throw ex
+                } catch (ex: Throwable) {
+                    if (!terminalSet) {
+                        val unexpected = NormalizedProviderError(
+                            category = ProviderErrorCategory.UNKNOWN,
+                            providerErrorCode = "UNEXPECTED_BROADCAST_ERROR",
+                            sanitizedMessage = id.musenexus.domain.security.RedactionPolicy.redact(
+                                "${ex::class.simpleName ?: "Exception"}: ${ex.message ?: "Kesalahan runtime broadcast."}"
+                            ),
+                            retryable = false,
+                            recoveryHint = "Ulangi target broadcast ini."
+                        )
+                        finishTargetFailed(target, runId, idempotencyKey, startedAt, unexpected, latestUsage, outputAccum.snapshot())
+                        terminalSet = true
+                    }
                 } finally {
                     outputAccum.clear()
                     reasoningAccum.clear()
@@ -620,6 +647,10 @@ class BroadcastExecutor(
                         localPermit?.release()
                         stateMutex.withLock {
                             targetJobs.remove(target.targetId)
+                            if (targetJobs.isEmpty()) {
+                                batchSupervisor?.complete()
+                                batchSupervisor = null
+                            }
                             persistAndPublishLocked()
                         }
                     }
