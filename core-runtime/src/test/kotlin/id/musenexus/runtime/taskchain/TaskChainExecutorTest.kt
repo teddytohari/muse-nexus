@@ -512,7 +512,7 @@ class TaskChainExecutorTest {
         midStepCrash = (TaskChainStateMachine.transition(midStepCrash, TaskChainEvent.StepStarted(0, "hi", step0RunId)) as TaskChainTransitionResult.Allowed).state
         midStepCrash = (TaskChainStateMachine.transition(midStepCrash, TaskChainEvent.StepSucceeded(0, "cached-out-0", 1_100L)) as TaskChainTransitionResult.Allowed).state
         midStepCrash = (TaskChainStateMachine.transition(midStepCrash, TaskChainEvent.StepStarted(1, "cached-out-0", step1RunId)) as TaskChainTransitionResult.Allowed).state
-        env.chainRepo.saveRun(midStepCrash)
+        env.chainRepo.saveRun(midStepCrash, templateId = null)
         env.chainRepo.markRunningChainsInterrupted(1_200L)
 
         var autoResumeRejected = false
@@ -544,7 +544,7 @@ class TaskChainExecutorTest {
         var s = (TaskChainStateMachine.transition(interCrash, TaskChainEvent.Start(2_000L)) as TaskChainTransitionResult.Allowed).state
         s = (TaskChainStateMachine.transition(s, TaskChainEvent.StepStarted(0, "hi", step0RunId)) as TaskChainTransitionResult.Allowed).state
         s = (TaskChainStateMachine.transition(s, TaskChainEvent.StepSucceeded(0, "cached-inter-0", 2_100L)) as TaskChainTransitionResult.Allowed).state
-        env.chainRepo.saveRun(s)
+        env.chainRepo.saveRun(s, templateId = null)
         env.chainRepo.markRunningChainsInterrupted(2_200L)
 
         val resumedInter = executor.resumeRun(this, interCrash.runId).awaitCompletion()

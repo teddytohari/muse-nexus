@@ -1,4 +1,6 @@
 import java.io.File
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
 import org.gradle.process.CommandLineArgumentProvider
 
 plugins {
@@ -43,10 +45,23 @@ android {
     }
 }
 
+abstract class RoomKspSerialService : BuildService<BuildServiceParameters.None>
+
+val roomKspSerialService = gradle.sharedServices.registerIfAbsent(
+    "coreDataRoomKspSerialService",
+    RoomKspSerialService::class.java
+) {
+    maxParallelUsages.set(1)
+}
+
 ksp {
     val schemasDir = projectDir.resolve("schemas")
     schemasDir.mkdirs()
     arg(RoomSchemaArgProvider(schemasDir))
+}
+
+tasks.matching { it.name.startsWith("ksp") }.configureEach {
+    usesService(roomKspSerialService)
 }
 
 dependencies {

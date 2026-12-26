@@ -165,7 +165,7 @@ class StartupRecoveryCoordinatorTest {
         midChain = (TaskChainStateMachine.transition(midChain, TaskChainEvent.StepStarted(0, "soal", execTcDone0)) as TaskChainTransitionResult.Allowed).state
         midChain = (TaskChainStateMachine.transition(midChain, TaskChainEvent.StepSucceeded(0, "cached-step0", 1_020L)) as TaskChainTransitionResult.Allowed).state
         midChain = (TaskChainStateMachine.transition(midChain, TaskChainEvent.StepStarted(1, "cached-step0", execTcMid1)) as TaskChainTransitionResult.Allowed).state
-        chainRepo.saveRun(midChain)
+        chainRepo.saveRun(midChain, templateId = null)
 
         var interChain = TaskChainRunState(
             runId = TaskChainRunId("chain-inter"),
@@ -181,7 +181,7 @@ class StartupRecoveryCoordinatorTest {
         interChain = (TaskChainStateMachine.transition(interChain, TaskChainEvent.Start(1_000L)) as TaskChainTransitionResult.Allowed).state
         interChain = (TaskChainStateMachine.transition(interChain, TaskChainEvent.StepStarted(0, "soal", execTcDone0)) as TaskChainTransitionResult.Allowed).state
         interChain = (TaskChainStateMachine.transition(interChain, TaskChainEvent.StepSucceeded(0, "cached-inter0", 1_020L)) as TaskChainTransitionResult.Allowed).state
-        chainRepo.saveRun(interChain)
+        chainRepo.saveRun(interChain, templateId = null)
 
         // Execute Startup Recovery
         val coordinator = StartupRecoveryCoordinator(

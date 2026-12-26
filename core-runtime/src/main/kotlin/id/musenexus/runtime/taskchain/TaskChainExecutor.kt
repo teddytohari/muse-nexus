@@ -262,7 +262,7 @@ class TaskChainExecutor(
             val started = requireAllowedTransition(
                 TaskChainStateMachine.transition(current, TaskChainEvent.Start(now))
             )
-            taskChainRepository.saveRun(started)
+            taskChainRepository.saveRun(started, templateId = null)
 
             control.pauseRequested = false
             control.cancelRequested = false
@@ -294,7 +294,7 @@ class TaskChainExecutor(
             val resumed = requireAllowedTransition(
                 TaskChainStateMachine.transition(current, TaskChainEvent.Resume(now))
             )
-            taskChainRepository.saveRun(resumed)
+            taskChainRepository.saveRun(resumed, templateId = null)
 
             control.pauseRequested = false
             control.cancelRequested = false
@@ -347,7 +347,7 @@ class TaskChainExecutor(
                     )
                 )
             )
-            taskChainRepository.saveRun(approvedState)
+            taskChainRepository.saveRun(approvedState, templateId = null)
 
             control.pendingTruncation = null
             control.pauseRequested = false
@@ -376,7 +376,7 @@ class TaskChainExecutor(
                     TaskChainEvent.RejectTruncation(stepIndex = stepIdx, atEpochMs = now)
                 )
             )
-            taskChainRepository.saveRun(canceled)
+            taskChainRepository.saveRun(canceled, templateId = null)
             control.pendingTruncation = null
             control.pauseRequested = false
             control.publishLocked(canceled, isPauseDeferred = false, pendingTruncation = null, streamingText = "")
@@ -449,7 +449,7 @@ class TaskChainExecutor(
                     timestampEpochMs = retryNow
                 )
             )
-            taskChainRepository.saveRun(finalState)
+            taskChainRepository.saveRun(finalState, templateId = null)
 
             control.pauseRequested = false
             control.cancelRequested = false
@@ -476,7 +476,7 @@ class TaskChainExecutor(
             val now = maxOf(clock.nowEpochMs(), current.createdAtEpochMs)
             when (val res = TaskChainStateMachine.transition(current, TaskChainEvent.Pause(now))) {
                 is TaskChainTransitionResult.Allowed -> {
-                    taskChainRepository.saveRun(res.state)
+                    taskChainRepository.saveRun(res.state, templateId = null)
                     control.pauseRequested = true
                     control.publishLocked(res.state, isPauseDeferred = false)
                     control.completeWithLocked(res.state)
@@ -522,7 +522,7 @@ class TaskChainExecutor(
                     is TaskChainTransitionResult.Allowed -> {
                         val activeStep = current.steps.getOrNull(current.currentStepIndex)
                         cancelInFlightExecutionRunIfNeeded(activeStep?.executionRunId, now)
-                        taskChainRepository.saveRun(res.state)
+                        taskChainRepository.saveRun(res.state, templateId = null)
                         control.pendingTruncation = null
                         control.publishLocked(res.state, isPauseDeferred = false, pendingTruncation = null)
                         control.completeWithLocked(res.state)
@@ -595,7 +595,7 @@ class TaskChainExecutor(
                         val pauseNow = maxOf(clock.nowEpochMs(), current.createdAtEpochMs)
                         val pausedRes = TaskChainStateMachine.transition(current, TaskChainEvent.Pause(pauseNow))
                         if (pausedRes is TaskChainTransitionResult.Allowed) {
-                            taskChainRepository.saveRun(pausedRes.state)
+                            taskChainRepository.saveRun(pausedRes.state, templateId = null)
                             control.publishLocked(pausedRes.state, isPauseDeferred = false)
                             control.completeWithLocked(pausedRes.state)
                             emitEvent(TaskChainRuntimeEvent.Paused(runId, pausedRes.state.currentStepIndex))
@@ -659,7 +659,7 @@ class TaskChainExecutor(
                             TaskChainEvent.RequestTruncationApproval(stepIndex, handoff.originalLength)
                         )
                     )
-                    taskChainRepository.saveRun(reqState)
+                    taskChainRepository.saveRun(reqState, templateId = null)
                     control.pendingTruncation = PendingTruncationState(stepIndex, handoff)
                     control.publishLocked(
                         state = reqState,
@@ -715,7 +715,7 @@ class TaskChainExecutor(
                 )
             )
         )
-        taskChainRepository.saveRun(startedState)
+        taskChainRepository.saveRun(startedState, templateId = null)
         control.publishLocked(startedState, streamingText = "")
         emitEvent(TaskChainRuntimeEvent.StepStarted(current.runId, stepIndex, execRunId))
 
@@ -984,7 +984,9 @@ class TaskChainExecutor(
                 val unexpected = NormalizedProviderError(
                     category = ProviderErrorCategory.UNKNOWN,
                     providerErrorCode = "UNEXPECTED_RUNTIME_ERROR",
-                    sanitizedMessage = RedactionPolicy.sanitizeMessage(ex),
+                    sanitizedMessage = RedactionPolicy.redact(
+                        "${ex::class.simpleName ?: "Exception"}: ${ex.message ?: "Terjadi kesalahan runtime tak terduga."}"
+                    ),
                     retryable = false,
                     recoveryHint = "Periksa log diagnostik ter-redaksi lalu ulangi langkah."
                 )
@@ -1023,7 +1025,7 @@ class TaskChainExecutor(
                     )
                 )
             )
-            taskChainRepository.saveRun(transitioned)
+            taskChainRepository.saveRun(transitioned, templateId = null)
             control.publishLocked(transitioned, streamingText = "")
             if (transitioned.status == TaskChainRunStatus.COMPLETED) {
                 control.completeWithLocked(transitioned)
@@ -1084,7 +1086,7 @@ class TaskChainExecutor(
                 )
             )
             if (res is TaskChainTransitionResult.Allowed) {
-                taskChainRepository.saveRun(res.state)
+                taskChainRepository.saveRun(res.state, templateId = null)
                 control.publishLocked(res.state, isPauseDeferred = false, streamingText = "")
                 control.completeWithLocked(res.state)
             }
@@ -1112,7 +1114,7 @@ class TaskChainExecutor(
 
         val res = TaskChainStateMachine.transition(current, TaskChainEvent.Cancel(now))
         if (res is TaskChainTransitionResult.Allowed) {
-            taskChainRepository.saveRun(res.state)
+            taskChainRepository.saveRun(res.state, templateId = null)
             control.pendingTruncation = null
             control.publishLocked(res.state, isPauseDeferred = false, pendingTruncation = null, streamingText = "")
             control.completeWithLocked(res.state)
