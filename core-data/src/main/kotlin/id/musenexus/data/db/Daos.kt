@@ -64,6 +64,9 @@ interface ConversationDao {
     @Upsert
     suspend fun insertMessage(message: MessageEntity)
 
+    @Query("UPDATE messages SET status = 'PARTIAL_INTERRUPTED' WHERE status IN ('PENDING', 'STREAMING')")
+    suspend fun markInFlightMessagesInterrupted(): Int
+
     @Query("DELETE FROM conversations WHERE id = :id")
     suspend fun deleteConversationById(id: String)
 }
@@ -73,14 +76,35 @@ interface BroadcastDao {
     @Query("SELECT * FROM broadcast_runs ORDER BY createdAtEpochMs DESC")
     fun observeRuns(): Flow<List<BroadcastRunEntity>>
 
+    @Query("SELECT * FROM broadcast_runs WHERE id = :id")
+    suspend fun getRun(id: String): BroadcastRunEntity?
+
     @Query("SELECT * FROM broadcast_items WHERE broadcastRunId = :runId ORDER BY sortOrder ASC")
     fun observeItems(runId: String): Flow<List<BroadcastItemEntity>>
+
+    @Query("SELECT * FROM broadcast_items WHERE broadcastRunId = :runId ORDER BY sortOrder ASC")
+    suspend fun getItems(runId: String): List<BroadcastItemEntity>
 
     @Upsert
     suspend fun upsertRun(run: BroadcastRunEntity)
 
     @Upsert
+    suspend fun upsertItem(item: BroadcastItemEntity)
+
+    @Upsert
     suspend fun upsertItems(items: List<BroadcastItemEntity>)
+
+    @Query("UPDATE broadcast_runs SET status = :status, completedAtEpochMs = :completedAtEpochMs WHERE id = :id")
+    suspend fun updateRunStatus(id: String, status: String, completedAtEpochMs: Long?)
+
+    @Query("UPDATE broadcast_items SET status = 'INTERRUPTED' WHERE status IN ('RUNNING', 'STREAMING')")
+    suspend fun markInFlightItemsInterrupted(): Int
+
+    @Query(
+        "UPDATE broadcast_runs SET status = 'INTERRUPTED', completedAtEpochMs = :completedAtEpochMs " +
+            "WHERE status IN ('PENDING', 'RUNNING')"
+    )
+    suspend fun markInFlightRunsInterrupted(completedAtEpochMs: Long): Int
 
     @Query("DELETE FROM broadcast_runs WHERE id = :id")
     suspend fun deleteRunById(id: String)
@@ -121,6 +145,9 @@ interface TaskChainDao {
 
     @Query("SELECT * FROM task_chain_runs ORDER BY createdAtEpochMs DESC")
     fun observeRuns(): Flow<List<TaskChainRunEntity>>
+
+    @Query("SELECT * FROM task_chain_runs WHERE status = :status ORDER BY createdAtEpochMs DESC")
+    suspend fun getRunsByStatus(status: String): List<TaskChainRunEntity>
 
     @Query("SELECT * FROM task_chain_runs WHERE id = :id")
     suspend fun getRun(id: String): TaskChainRunEntity?
@@ -185,6 +212,12 @@ interface ExecutionRunDao {
             "WHERE status IN ('RUNNING', 'STREAMING')"
     )
     suspend fun markInFlightRunsInterrupted(endedAtEpochMs: Long): Int
+
+    @Query(
+        "UPDATE execution_runs SET status = 'CANCELED', endedAtEpochMs = :endedAtEpochMs " +
+            "WHERE status = 'QUEUED'"
+    )
+    suspend fun markQueuedRunsCanceled(endedAtEpochMs: Long): Int
 
     @Query("DELETE FROM execution_events WHERE timestampEpochMs < :cutoffEpochMs")
     suspend fun deleteEventsOlderThan(cutoffEpochMs: Long): Int

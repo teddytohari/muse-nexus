@@ -19,4 +19,5 @@ dependencies {
     implementation(project(":core-domain"))
     implementation(project(":provider-adapters"))
     testImplementation(libs.junit4)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

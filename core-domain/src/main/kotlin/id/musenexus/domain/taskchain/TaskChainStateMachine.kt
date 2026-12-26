@@ -248,8 +248,15 @@ object TaskChainStateMachine {
     }
 
     private fun handleResume(current: TaskChainRunState, event: TaskChainEvent.Resume): TaskChainTransitionResult {
-        if (current.status != TaskChainRunStatus.PAUSED) {
-            return reject(current, "Can only resume a PAUSED chain")
+        val currentStepPendingAfterInterStepInterrupt =
+            current.status == TaskChainRunStatus.INTERRUPTED &&
+                current.currentStepIndex in current.steps.indices &&
+                current.steps[current.currentStepIndex].status == TaskChainStepStatus.PENDING
+        if (current.status != TaskChainRunStatus.PAUSED && !currentStepPendingAfterInterStepInterrupt) {
+            return reject(
+                current,
+                "Can only resume a PAUSED chain (or INTERRUPTED chain whose active step never started)"
+            )
         }
         if (event.atEpochMs < current.createdAtEpochMs) {
             return reject(current, "Resume timestamp cannot precede creation timestamp")

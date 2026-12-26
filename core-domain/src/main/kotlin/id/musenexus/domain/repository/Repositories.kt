@@ -3,6 +3,10 @@ package id.musenexus.domain.repository
 import id.musenexus.domain.model.AgentId
 import id.musenexus.domain.model.AgentProfile
 import id.musenexus.domain.model.AppPreferences
+import id.musenexus.domain.model.BroadcastItem
+import id.musenexus.domain.model.BroadcastRun
+import id.musenexus.domain.model.BroadcastRunId
+import id.musenexus.domain.model.BroadcastRunStatus
 import id.musenexus.domain.model.Conversation
 import id.musenexus.domain.model.ConversationId
 import id.musenexus.domain.model.ConversationMessage
@@ -45,7 +49,20 @@ interface ConversationRepository {
     suspend fun getConversation(id: ConversationId): Conversation?
     suspend fun upsertConversation(conversation: Conversation)
     suspend fun appendMessage(message: ConversationMessage, conversationUpdatedAtEpochMs: Long)
+    suspend fun markInFlightMessagesInterrupted(): Int
     suspend fun deleteConversation(id: ConversationId)
+}
+
+interface BroadcastRepository {
+    fun observeRuns(): Flow<List<BroadcastRun>>
+    fun observeItems(runId: BroadcastRunId): Flow<List<BroadcastItem>>
+    suspend fun getRun(id: BroadcastRunId): BroadcastRun?
+    suspend fun getItems(runId: BroadcastRunId): List<BroadcastItem>
+    suspend fun saveRunWithItems(run: BroadcastRun, items: List<BroadcastItem>)
+    suspend fun upsertItem(item: BroadcastItem)
+    suspend fun updateRunStatus(runId: BroadcastRunId, status: BroadcastRunStatus, completedAtEpochMs: Long?)
+    suspend fun markInFlightBroadcastsInterrupted(completedAtEpochMs: Long): Int
+    suspend fun deleteRun(id: BroadcastRunId)
 }
 
 interface TaskChainRepository {
@@ -57,6 +74,7 @@ interface TaskChainRepository {
     fun observeRuns(): Flow<List<TaskChainRunState>>
     suspend fun getRun(id: TaskChainRunId): TaskChainRunState?
     suspend fun saveRun(state: TaskChainRunState, templateId: TaskChainTemplateId?)
+    suspend fun markRunningChainsInterrupted(atEpochMs: Long): Int
     suspend fun deleteRun(id: TaskChainRunId)
 }
 
@@ -82,6 +100,7 @@ interface ExecutionRunRepository {
     suspend fun upsertRun(run: ExecutionRun)
     suspend fun appendEvent(event: ExecutionEventRecord)
     suspend fun markInFlightRunsInterrupted(endedAtEpochMs: Long): Int
+    suspend fun markQueuedRunsCanceled(endedAtEpochMs: Long): Int
     suspend fun deleteEventsOlderThan(cutoffEpochMs: Long): Int
 }
 

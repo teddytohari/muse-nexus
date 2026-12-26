@@ -1,6 +1,8 @@
 package id.musenexus.data.mapper
 
 import id.musenexus.data.db.AgentProfileEntity
+import id.musenexus.data.db.BroadcastItemEntity
+import id.musenexus.data.db.BroadcastRunEntity
 import id.musenexus.data.db.ConversationEntity
 import id.musenexus.data.db.ExecutionEventEntity
 import id.musenexus.data.db.ExecutionRunEntity
@@ -13,6 +15,11 @@ import id.musenexus.data.db.TaskChainStepRunEntity
 import id.musenexus.data.db.TaskChainTemplateEntity
 import id.musenexus.domain.model.AgentId
 import id.musenexus.domain.model.AgentProfile
+import id.musenexus.domain.model.BroadcastItem
+import id.musenexus.domain.model.BroadcastItemStatus
+import id.musenexus.domain.model.BroadcastRun
+import id.musenexus.domain.model.BroadcastRunId
+import id.musenexus.domain.model.BroadcastRunStatus
 import id.musenexus.domain.model.Conversation
 import id.musenexus.domain.model.ConversationId
 import id.musenexus.domain.model.ConversationMessage
@@ -456,4 +463,44 @@ internal fun mapTaskChainRun(
     },
     createdAtEpochMs = entity.createdAtEpochMs,
     completedAtEpochMs = entity.completedAtEpochMs
+)
+
+internal fun BroadcastRun.toEntity(): BroadcastRunEntity = BroadcastRunEntity(
+    id = id.value,
+    prompt = prompt,
+    status = status.name,
+    maxConcurrency = maxConcurrency,
+    createdAtEpochMs = createdAtEpochMs,
+    completedAtEpochMs = completedAtEpochMs
+)
+
+internal fun BroadcastRunEntity.toDomain(): BroadcastRun = BroadcastRun(
+    id = BroadcastRunId(id),
+    prompt = prompt,
+    status = BroadcastRunStatus.valueOf(status),
+    maxConcurrency = maxConcurrency,
+    createdAtEpochMs = createdAtEpochMs,
+    completedAtEpochMs = completedAtEpochMs
+)
+
+internal fun BroadcastItem.toEntity(): BroadcastItemEntity = BroadcastItemEntity(
+    id = id,
+    broadcastRunId = broadcastRunId.value,
+    agentId = agentId.value,
+    executionRunId = executionRunId?.value,
+    status = status.name,
+    outputText = outputText,
+    errorCode = errorCode,
+    sortOrder = sortOrder
+)
+
+internal fun BroadcastItemEntity.toDomain(): BroadcastItem = BroadcastItem(
+    id = id,
+    broadcastRunId = BroadcastRunId(broadcastRunId),
+    agentId = AgentId(agentId),
+    executionRunId = executionRunId?.let { ExecutionRunId(it) },
+    status = BroadcastItemStatus.valueOf(status),
+    outputText = outputText,
+    errorCode = errorCode,
+    sortOrder = sortOrder
 )

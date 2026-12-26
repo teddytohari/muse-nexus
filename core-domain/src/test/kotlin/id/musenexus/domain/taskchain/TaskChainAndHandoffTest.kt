@@ -232,6 +232,27 @@ class TaskChainAndHandoffTest {
         assertEquals(TaskChainRunStatus.INTERRUPTED, state.status)
         assertEquals(TaskChainStepStatus.INTERRUPTED, state.steps[0].status)
         assertEquals(TaskChainStepStatus.PENDING, state.steps[1].status)
+
+        // Actively interrupted step (provider may have received call) MUST reject auto-resume
+        assertRejected(TaskChainStateMachine.transition(state, TaskChainEvent.Resume(1060L)))
+    }
+
+    @Test
+    fun interStepInterruptionWhenNextStepNeverStartedAllowsSafeResumeWithoutRerunningCompletedStep() {
+        var state = createThreeStepChain()
+        state = assertAllowed(TaskChainStateMachine.transition(state, TaskChainEvent.Start(1010L)))
+        state = assertAllowed(TaskChainStateMachine.transition(state, TaskChainEvent.StepStarted(0, "in-0", ExecutionRunId("r0"))))
+        state = assertAllowed(TaskChainStateMachine.transition(state, TaskChainEvent.StepSucceeded(0, "out-0", 1100L)))
+        // Crash happens before Step 1 starts -> currentStepIndex=1, step 1 still PENDING
+        state = assertAllowed(TaskChainStateMachine.transition(state, TaskChainEvent.MarkInterrupted(1150L)))
+        assertEquals(TaskChainRunStatus.INTERRUPTED, state.status)
+        assertEquals(TaskChainStepStatus.SUCCEEDED, state.steps[0].status)
+        assertEquals(TaskChainStepStatus.PENDING, state.steps[1].status)
+
+        state = assertAllowed(TaskChainStateMachine.transition(state, TaskChainEvent.Resume(1200L)))
+        assertEquals(TaskChainRunStatus.RUNNING, state.status)
+        assertEquals(1, state.currentStepIndex)
+        assertEquals(TaskChainStepStatus.SUCCEEDED, state.steps[0].status)
     }
 
     @Test

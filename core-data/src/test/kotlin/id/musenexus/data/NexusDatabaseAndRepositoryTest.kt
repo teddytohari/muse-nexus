@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import id.musenexus.data.db.NexusDatabase
 import id.musenexus.data.db.NexusMigrations
 import id.musenexus.data.repository.RoomAgentProfileRepository
+import id.musenexus.data.repository.RoomBroadcastRepository
 import id.musenexus.data.repository.RoomConversationRepository
 import id.musenexus.data.repository.RoomExecutionRunRepository
 import id.musenexus.data.repository.RoomPromptPresetRepository
@@ -13,6 +14,11 @@ import id.musenexus.data.repository.RoomProviderConfigRepository
 import id.musenexus.data.repository.RoomTaskChainRepository
 import id.musenexus.domain.model.AgentId
 import id.musenexus.domain.model.AgentProfile
+import id.musenexus.domain.model.BroadcastItem
+import id.musenexus.domain.model.BroadcastItemStatus
+import id.musenexus.domain.model.BroadcastRun
+import id.musenexus.domain.model.BroadcastRunId
+import id.musenexus.domain.model.BroadcastRunStatus
 import id.musenexus.domain.model.Conversation
 import id.musenexus.domain.model.ConversationId
 import id.musenexus.domain.model.ConversationMessage
@@ -342,6 +348,111 @@ class NexusDatabaseAndRepositoryTest {
         executionRepo.upsertRun(run.copy(status = ExecutionRunStatus.SUCCEEDED, endedAtEpochMs = 300L, latencyMs = 200L))
         assertEquals(ExecutionRunStatus.SUCCEEDED, executionRepo.getById(run.id)?.status)
         assertEquals(1, executionRepo.observeEvents(run.id).first().size)
+    }
+
+    @Test
+    fun broadcastAndRuntimeRecoveryMethodsWorkAtomicallyAcrossRepositories() = runTest {
+        val (provider, agent) = seedProviderAndAgent()
+        val agent2 = agent.copy(id = AgentId("agent_2"), name = "Kritikus")
+        agentRepo.upsert(agent2)
+
+        val execRunning = ExecutionRun(
+            id = ExecutionRunId("exec_bc_running"),
+            kind = ExecutionKind.BROADCAST_ITEM,
+            providerId = provider.id,
+            modelId = ModelId("gpt-test"),
+            idempotencyKey = IdempotencyKey("idem_bc_run"),
+            status = ExecutionRunStatus.STREAMING,
+            startedAtEpochMs = 1000L
+        )
+        val execQueued = ExecutionRun(
+            id = ExecutionRunId("exec_chat_queued"),
+            kind = ExecutionKind.CHAT,
+            providerId = provider.id,
+            modelId = ModelId("gpt-test"),
+            idempotencyKey = IdempotencyKey("idem_chat_q"),
+            status = ExecutionRunStatus.QUEUED,
+            startedAtEpochMs = 1100L
+        )
+        executionRepo.upsertRun(execRunning)
+        executionRepo.upsertRun(execQueued)
+
+        val conv = Conversation(ConversationId("conv_rec"), "Recovery Test", agent.id, 1000L, 1000L)
+        conversationRepo.upsertConversation(conv)
+        conversationRepo.appendMessage(
+            ConversationMessage(
+                id = MessageId("msg_streaming"),
+                conversationId = conv.id,
+                role = MessageRole.ASSISTANT,
+                content = "Sebagian...",
+                status = MessageStatus.STREAMING,
+                executionRunId = execRunning.id,
+                createdAtEpochMs = 1050L
+            ),
+            1050L
+        )
+
+        val bcRun = BroadcastRun(
+            id = BroadcastRunId("bc_1"),
+            prompt = "Bandingkan",
+            status = BroadcastRunStatus.RUNNING,
+            maxConcurrency = 2,
+            createdAtEpochMs = 1000L
+        )
+        val items = listOf(
+            BroadcastItem("bi_1", bcRun.id, agent.id, execRunning.id, BroadcastItemStatus.STREAMING, "parsial", null, 0),
+            BroadcastItem("bi_2", bcRun.id, agent2.id, null, BroadcastItemStatus.SUCCEEDED, "lengkap", null, 1)
+        )
+        broadcastRepo.saveRunWithItems(bcRun, items)
+        assertEquals(bcRun, broadcastRepo.getRun(bcRun.id))
+        assertEquals(items, broadcastRepo.getItems(bcRun.id))
+
+        val chain = TaskChainRunState(
+            runId = TaskChainRunId("chain_rec"),
+            templateNameSnapshot = "Chain Recovery",
+            initialInput = "Input",
+            maxHandoffChars = 4000,
+            status = TaskChainRunStatus.RUNNING,
+            currentStepIndex = 1,
+            steps = listOf(
+                TaskChainStepState(
+                    definition = TaskChainStepDefinition(0, agent.id, "A1", provider.id, ModelId("gpt-test"), "S0"),
+                    status = TaskChainStepStatus.SUCCEEDED,
+                    inputPayload = "Input",
+                    outputText = "S0 done"
+                ),
+                TaskChainStepState(
+                    definition = TaskChainStepDefinition(1, agent2.id, "A2", provider.id, ModelId("gpt-test"), "S1"),
+                    status = TaskChainStepStatus.RUNNING,
+                    inputPayload = "S0 done",
+                    executionRunId = execRunning.id
+                )
+            ),
+            createdAtEpochMs = 1000L
+        )
+        taskChainRepo.saveRun(chain, templateId = null)
+
+        // Execute recovery primitives
+        assertEquals(1, executionRepo.markInFlightRunsInterrupted(2000L))
+        assertEquals(1, executionRepo.markQueuedRunsCanceled(2000L))
+        assertEquals(1, conversationRepo.markInFlightMessagesInterrupted())
+        assertEquals(1, broadcastRepo.markInFlightBroadcastsInterrupted(2000L))
+        assertEquals(1, taskChainRepo.markRunningChainsInterrupted(2000L))
+
+        assertEquals(ExecutionRunStatus.INTERRUPTED, executionRepo.getById(execRunning.id)?.status)
+        assertEquals(ExecutionRunStatus.CANCELED, executionRepo.getById(execQueued.id)?.status)
+        assertEquals(MessageStatus.PARTIAL_INTERRUPTED, conversationRepo.observeMessages(conv.id).first().single().status)
+
+        val recoveredBc = broadcastRepo.getRun(bcRun.id)!!
+        assertEquals(BroadcastRunStatus.INTERRUPTED, recoveredBc.status)
+        val recoveredItems = broadcastRepo.getItems(bcRun.id)
+        assertEquals(BroadcastItemStatus.INTERRUPTED, recoveredItems[0].status)
+        assertEquals(BroadcastItemStatus.SUCCEEDED, recoveredItems[1].status)
+
+        val recoveredChain = taskChainRepo.getRun(chain.runId)!!
+        assertEquals(TaskChainRunStatus.INTERRUPTED, recoveredChain.status)
+        assertEquals(TaskChainStepStatus.SUCCEEDED, recoveredChain.steps[0].status)
+        assertEquals(TaskChainStepStatus.INTERRUPTED, recoveredChain.steps[1].status)
     }
 
     @Test
