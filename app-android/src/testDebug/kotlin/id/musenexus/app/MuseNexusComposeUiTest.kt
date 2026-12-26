@@ -1,7 +1,11 @@
 package id.musenexus.app
 
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -23,6 +27,9 @@ class MuseNexusComposeUiTest {
     @get:Rule
     val composeTestRule = createComposeRule()
 
+    private fun navTab(label: String): SemanticsMatcher =
+        hasText(label) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+
     @Test
     fun onboardingSkipReachesFourTabShellAndNavigatesScreensIndonesian() {
         val container = FakeAppContainer(initialPreferences = AppPreferences(hasCompletedOnboarding = false))
@@ -40,24 +47,25 @@ class MuseNexusComposeUiTest {
         composeTestRule.onNodeWithText("Jelajahi Offline (Lewati)").performScrollTo().performClick()
         composeTestRule.waitForIdle()
 
-        // SCR-02 Chat List visible with bottom navigation tabs
+        // SCR-02 Chat List visible with all 4 bottom navigation tabs
         composeTestRule.onNodeWithText("Percakapan").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Multi-Run").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Agent").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Pengaturan").assertIsDisplayed()
+        composeTestRule.onNode(navTab("Chat")).assertIsDisplayed()
+        composeTestRule.onNode(navTab("Multi-Run")).assertIsDisplayed()
+        composeTestRule.onNode(navTab("Agent")).assertIsDisplayed()
+        composeTestRule.onNode(navTab("Pengaturan")).assertIsDisplayed()
 
         // SCR-04 Multi-Run Hub
-        composeTestRule.onNodeWithText("Multi-Run").performClick()
+        composeTestRule.onNode(navTab("Multi-Run")).performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("Multi-Run Hub").assertIsDisplayed()
 
         // SCR-07 Agents & Presets
-        composeTestRule.onNodeWithText("Agent").performClick()
+        composeTestRule.onNode(navTab("Agent")).performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("Agent & Preset").assertIsDisplayed()
 
         // SCR-12 Settings -> SCR-09 Provider Registry
-        composeTestRule.onNodeWithText("Pengaturan").performClick()
+        composeTestRule.onNode(navTab("Pengaturan")).performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("Provider & Keystore Vault").performScrollTo().performClick()
         composeTestRule.waitForIdle()
