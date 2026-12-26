@@ -1,0 +1,65 @@
+package id.musenexus.app
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.getValue
+import id.musenexus.app.ui.navigation.MuseNexusApp
+import id.musenexus.app.ui.theme.MuseNexusTheme
+import id.musenexus.domain.model.AppPreferences
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class MuseNexusComposeUiTest {
+
+    @get:Rule
+    val composeTestRule = createComposeRule()
+
+    @Test
+    fun onboardingSkipReachesFourTabShellAndNavigatesScreens() {
+        val container = FakeAppContainer(initialPreferences = AppPreferences(hasCompletedOnboarding = false))
+
+        composeTestRule.setContent {
+            val prefs by container.appPreferencesRepository.preferences
+                .collectAsStateWithLifecycle(initialValue = AppPreferences(hasCompletedOnboarding = false))
+            MuseNexusTheme {
+                MuseNexusApp(container = container, preferences = prefs)
+            }
+        }
+
+        // SCR-01 Onboarding visible
+        composeTestRule.onNodeWithText("Selamat datang di MUSE NEXUS").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Jelajahi Offline (Lewati)").performClick()
+        composeTestRule.waitForIdle()
+
+        // SCR-02 Chat List visible with bottom navigation tabs
+        composeTestRule.onNodeWithText("Percakapan").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Multi-Run").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Agent").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Pengaturan").assertIsDisplayed()
+
+        // SCR-04 Multi-Run Hub
+        composeTestRule.onNodeWithText("Multi-Run").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Multi-Run Hub").assertIsDisplayed()
+
+        // SCR-07 Agents & Presets
+        composeTestRule.onNodeWithText("Agent").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Agent & Preset").assertIsDisplayed()
+
+        // SCR-12 Settings -> SCR-09 Provider Registry -> SCR-10 Provider Editor
+        composeTestRule.onNodeWithText("Pengaturan").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Provider & Keystore Vault").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Provider Registry").assertIsDisplayed()
+    }
+}

@@ -1,12 +1,190 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">MUSE NEXUS</string>
-    <string name="batch0_title">MUSE NEXUS</string>
-    <string name="batch0_subtitle">Fondasi Aplikasi AI Multi-Provider &amp; Multi-Agent</string>
-    <string name="batch0_status_badge">Batch 0 · Kerangka Proyek</string>
-    <string name="batch0_status_body">Struktur modular Gradle, konfigurasi Jetpack Compose Material 3, dan isolasi keamanan dasar telah siap. Fitur AI dan adapter provider belum diimplementasikan pada tahap ini.</string>
-    <string name="batch0_modules_heading">Modul Aktif</string>
-    <string name="batch0_next_heading">Prioritas Provider MVP</string>
-    <string name="batch0_providers_list">1. OpenAI GPT (tahap berikutnya)\n2. Google Gemini (tahap berikutnya)</string>
-    <string name="batch0_version_label">Versi: %1$s</string>
+
+    <!-- Common -->
+    <string name="state_loading">Memuat…</string>
+    <string name="offline_banner">Tidak ada koneksi internet. Data lokal tetap bisa dibaca.</string>
+    <string name="action_save">Simpan</string>
+    <string name="action_cancel">Batal</string>
+    <string name="action_delete">Hapus</string>
+    <string name="action_edit">Ubah</string>
+    <string name="action_retry">Coba Lagi</string>
+    <string name="action_stop">Hentikan</string>
+    <string name="action_pause">Jeda</string>
+    <string name="action_resume">Lanjutkan</string>
+    <string name="action_copy">Salin</string>
+    <string name="action_back">Kembali</string>
+    <string name="action_close">Tutup</string>
+    <string name="action_confirm">Konfirmasi</string>
+    <string name="action_duplicate">Duplikasi</string>
+    <string name="action_add">Tambah</string>
+    <string name="tokens_unavailable">Tokens: N/A</string>
+    <string name="tokens_reported">Tokens: %1$d (in %2$d / out %3$d)</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_chat">Chat</string>
+    <string name="nav_multirun">Multi-Run</string>
+    <string name="nav_agents">Agent</string>
+    <string name="nav_settings">Pengaturan</string>
+
+    <!-- SCR-01 Onboarding -->
+    <string name="onb_badge">BYOK · Lokal-Pertama · Android Keystore</string>
+    <string name="onb_title">Selamat datang di MUSE NEXUS</string>
+    <string name="onb_subtitle">Workspace AI multi-provider dan multi-agent yang menyimpan percakapan lokal dan API key Anda di Keystore perangkat.</string>
+    <string name="onb_honest_notice">Aplikasi ini menggunakan skema Bring Your Own Key (BYOK) tanpa server perantara. Prompt dikirim langsung ke host provider yang Anda pilih.</string>
+    <string name="onb_btn_add_provider">Tambah Provider Pertama</string>
+    <string name="onb_btn_skip">Jelajahi Offline (Lewati)</string>
+    <string name="onb_providers_title">Prioritas Provider MVP</string>
+    <string name="onb_providers_desc">OpenAI GPT dan Google Gemini siap dikonfigurasi melalui adapter resmi. Status awal selalu UNQUALIFIED hingga koneksi live diuji.</string>
+
+    <!-- SCR-02 Chat List -->
+    <string name="chat_list_title">Percakapan</string>
+    <string name="chat_search_hint">Cari percakapan lokal…</string>
+    <string name="chat_new_btn">Chat Baru</string>
+    <string name="chat_empty_title">Belum ada percakapan</string>
+    <string name="chat_empty_desc">Buat percakapan baru dengan Agent pilihan Anda. Riwayat disimpan secara lokal di perangkat.</string>
+    <string name="chat_pick_agent_title">Pilih Agent untuk Chat Baru</string>
+    <string name="chat_no_agent_notice">Belum ada Agent. Buat profil Agent atau tambah Provider terlebih dahulu.</string>
+    <string name="chat_delete_title">Hapus Percakapan?</string>
+    <string name="chat_delete_msg">Seluruh pesan lokal dalam percakapan ini akan dihapus secara permanen.</string>
+
+    <!-- SCR-03 Chat Detail -->
+    <string name="chat_input_hint">Tulis pesan…</string>
+    <string name="chat_send">Kirim</string>
+    <string name="chat_preset_btn">Preset</string>
+    <string name="chat_export_md">Salin Markdown</string>
+    <string name="chat_streaming">Streaming…</string>
+    <string name="chat_partial_canceled">Parsial · Dihentikan</string>
+    <string name="chat_partial_interrupted">Parsial · Terputus</string>
+    <string name="chat_status_failed">Gagal</string>
+    <string name="chat_empty_detail">Mulai percakapan dengan mengirim pesan di bawah.</string>
+    <string name="chat_missing_provider">Provider belum dikonfigurasi atau API key belum tersedia di Vault.</string>
+    <string name="chat_open_providers">Buka Provider Vault</string>
+
+    <!-- SCR-04 Multi-Run Hub -->
+    <string name="multirun_title">Multi-Run Hub</string>
+    <string name="multirun_tab_broadcast">Broadcast</string>
+    <string name="multirun_tab_chain">TaskChain</string>
+    <string name="multirun_tab_history">Riwayat</string>
+    <string name="multirun_interrupted_banner">Terdapat %1$d eksekusi berstatus INTERRUPTED akibat aplikasi sempat berhenti. Sistem tidak mengulang request berbayar otomatis.</string>
+    <string name="multirun_new_broadcast">Buat Broadcast</string>
+    <string name="multirun_new_chain">Buat TaskChain</string>
+    <string name="multirun_empty_broadcast">Belum ada riwayat Broadcast. Kirim 1 prompt ke beberapa agent sekaligus untuk membandingkan hasil.</string>
+    <string name="multirun_empty_chain">Belum ada TaskChain. Susun alur berurutan hingga 5 langkah dengan handoff eksplisit.</string>
+
+    <!-- SCR-05 Broadcast -->
+    <string name="broadcast_title">Broadcast</string>
+    <string name="broadcast_prompt_hint">Masukkan prompt untuk dibandingkan oleh agent…</string>
+    <string name="broadcast_select_agents">Pilih Agent (minimal 1)</string>
+    <string name="broadcast_concurrency">Konkurensi: %1$d</string>
+    <string name="broadcast_start">Mulai Broadcast</string>
+    <string name="broadcast_cancel_all">Batal Semua</string>
+    <string name="broadcast_retry_target">Ulangi Target</string>
+    <string name="broadcast_retry_failed">Ulangi Yang Gagal/Terputus</string>
+
+    <!-- SCR-06 TaskChain -->
+    <string name="chain_title">TaskChain Builder &amp; Runner</string>
+    <string name="chain_name_hint">Nama TaskChain</string>
+    <string name="chain_input_hint">Input awal untuk langkah 1…</string>
+    <string name="chain_add_step">Tambah Langkah (maks 5)</string>
+    <string name="chain_max_steps_reached">Batas MVP: maksimum 5 langkah per TaskChain.</string>
+    <string name="chain_start">Jalankan Chain</string>
+    <string name="chain_truncation_title">Peringatan Pemotongan Konteks</string>
+    <string name="chain_truncation_msg">Output langkah %1$d (%2$d karakter) melebihi batas handoff (%3$d karakter). Sebanyak %4$d karakter akan dipotong jika Anda menyetujui.</string>
+    <string name="chain_truncation_approve">Lanjutkan (Potong)</string>
+    <string name="chain_truncation_reject">Batal Chain</string>
+    <string name="chain_handoff_inspector">Inspeksi Handoff</string>
+    <string name="chain_retry_step">Ulangi Langkah</string>
+    <string name="chain_pause_deferred">Jeda dijadwalkan setelah langkah aktif selesai.</string>
+
+    <!-- SCR-07 Agents & Presets -->
+    <string name="agents_title">Agent &amp; Preset</string>
+    <string name="agents_tab_agents">Agent</string>
+    <string name="agents_tab_presets">Preset</string>
+    <string name="agents_empty_title">Belum ada profil Agent</string>
+    <string name="agents_empty_desc">Buat profil Agent untuk menentukan provider, model, dan system prompt khusus.</string>
+    <string name="agents_test_in_chat">Uji di Chat</string>
+    <string name="presets_empty_title">Belum ada Prompt Preset</string>
+    <string name="presets_empty_desc">Simpan template prompt yang sering dipakai agar mudah disisipkan ke Chat.</string>
+    <string name="preset_editor_title">Prompt Preset</string>
+
+    <!-- SCR-08 Agent Editor -->
+    <string name="agent_editor_new">Agent Baru</string>
+    <string name="agent_editor_edit">Ubah Agent</string>
+    <string name="agent_name_label">Nama Agent</string>
+    <string name="agent_role_label">Deskripsi Peran</string>
+    <string name="agent_provider_label">Provider</string>
+    <string name="agent_model_label">Model ID</string>
+    <string name="agent_system_prompt_label">System Prompt</string>
+    <string name="agent_temperature_label">Temperature (0.0 – 2.0, opsional)</string>
+    <string name="agent_temperature_unsupported">Provider/model ini belum menyatakan dukungan temperature.</string>
+    <string name="agent_max_tokens_label">Max Output Tokens (opsional)</string>
+    <string name="agent_delete_title">Hapus Agent?</string>
+    <string name="agent_delete_msg">Profil Agent ini akan dihapus. Percakapan lama yang memakai snapshot nama tetap aman.</string>
+
+    <!-- SCR-09 Provider Registry -->
+    <string name="providers_title">Provider Registry</string>
+    <string name="providers_empty_title">Belum ada provider</string>
+    <string name="providers_empty_desc">Tambahkan OpenAI GPT atau Google Gemini lalu simpan API key di Android Keystore Vault.</string>
+    <string name="providers_status_live_not_run">LIVE TEST NOT RUN</string>
+    <string name="providers_status_verified_live">VERIFIED_LIVE</string>
+    <string name="providers_status_unqualified">UNQUALIFIED</string>
+    <string name="providers_status_auth_invalid">AUTH_INVALID</string>
+    <string name="providers_status_needs_key">Perlu API Key</string>
+
+    <!-- SCR-10 Provider Editor -->
+    <string name="provider_editor_new">Tambah Provider</string>
+    <string name="provider_editor_edit">Ubah Provider &amp; Vault</string>
+    <string name="provider_privacy_notice">API key disimpan terenkripsi via Android Keystore AES-256-GCM dan tidak pernah ditampilkan kembali setelah disimpan. Prompt dikirim langsung ke Base URL terpilih.</string>
+    <string name="provider_id_label">ID Provider</string>
+    <string name="provider_name_label">Nama Tampilan</string>
+    <string name="provider_adapter_label">Tipe Adapter</string>
+    <string name="provider_baseurl_label">Base URL (HTTPS)</string>
+    <string name="provider_apikey_label">API Key Baru (opsional saat edit)</string>
+    <string name="provider_apikey_stored">Tersimpan di Vault: %1$s</string>
+    <string name="provider_apikey_missing">Belum ada API key di Vault</string>
+    <string name="provider_test_connection">Tes Koneksi</string>
+    <string name="provider_fetch_models">Ambil Daftar Model</string>
+    <string name="provider_delete_key">Hapus API Key</string>
+    <string name="provider_delete_key_title">Hapus API Key dari Vault?</string>
+    <string name="provider_delete_key_msg">Kredensial terenkripsi di Android Keystore akan dihapus permanen.</string>
+    <string name="provider_delete_title">Hapus Konfigurasi Provider?</string>
+    <string name="provider_delete_msg">Konfigurasi provider dan API key di Vault (jika ada) akan dihapus.</string>
+    <string name="provider_models_heading">Katalog Model (%1$d)</string>
+
+    <!-- SCR-11 Analytics & Log -->
+    <string name="analytics_title">Analitik Lokal &amp; Log</string>
+    <string name="analytics_period_7d">7 Hari</string>
+    <string name="analytics_period_30d">30 Hari</string>
+    <string name="analytics_summary_runs">Total Run</string>
+    <string name="analytics_summary_success">Sukses</string>
+    <string name="analytics_summary_failed">Gagal</string>
+    <string name="analytics_summary_latency">Rata-rata Latensi</string>
+    <string name="analytics_summary_tokens">Token Dilaporkan</string>
+    <string name="analytics_unavailable_count">%1$d run tanpa data token (UNAVAILABLE — tidak dikarang)</string>
+    <string name="analytics_filter_all">Semua</string>
+    <string name="analytics_filter_errors">Hanya Error</string>
+    <string name="analytics_clear_logs">Hapus Log Lama</string>
+    <string name="analytics_empty">Belum ada data eksekusi pada rentang waktu ini.</string>
+    <string name="analytics_detail_title">Detail Eksekusi</string>
+
+    <!-- SCR-12 Settings -->
+    <string name="settings_title">Pengaturan &amp; Backup</string>
+    <string name="settings_providers_card">Provider &amp; Keystore Vault</string>
+    <string name="settings_providers_desc">Kelola OpenAI, Gemini, API key, dan tes koneksi live</string>
+    <string name="settings_analytics_card">Analitik Lokal &amp; Log Eksekusi</string>
+    <string name="settings_analytics_desc">Ringkasan 7/30 hari, status error teredaksi, dan detail run</string>
+    <string name="settings_theme_label">Tema</string>
+    <string name="settings_locale_label">Bahasa</string>
+    <string name="settings_concurrency_label">Default Konkurensi: %1$d</string>
+    <string name="settings_handoff_label">Batas Handoff Default (karakter)</string>
+    <string name="settings_redact_logs">Redaksi Otomatis Log Diagnostik</string>
+    <string name="settings_export_btn">Export Konfigurasi (Non-Secret)</string>
+    <string name="settings_import_btn">Import Konfigurasi JSON</string>
+    <string name="settings_import_hint">Tempel JSON backup non-secret di sini untuk pratinjau…</string>
+    <string name="settings_import_preview_title">Konfirmasi Import Konfigurasi</string>
+    <string name="settings_clear_logs_btn">Bersihkan Log Event (&gt; 30 hari)</string>
+    <string name="settings_about_title">Tentang MUSE NEXUS</string>
+    <string name="settings_version_info">Versi %1$s (Build %2$d) · Min SDK 26 · Target RAM 6 GB</string>
 </resources>

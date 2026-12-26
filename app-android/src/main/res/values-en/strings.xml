@@ -1,12 +1,190 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">MUSE NEXUS</string>
-    <string name="batch0_title">MUSE NEXUS</string>
-    <string name="batch0_subtitle">Multi-Provider &amp; Multi-Agent AI Application Foundation</string>
-    <string name="batch0_status_badge">Batch 0 · Project Scaffold</string>
-    <string name="batch0_status_body">Modular Gradle structure, Jetpack Compose Material 3 setup, and baseline security configuration are ready. AI features and provider adapters are not implemented in this stage.</string>
-    <string name="batch0_modules_heading">Active Modules</string>
-    <string name="batch0_next_heading">MVP Provider Priority</string>
-    <string name="batch0_providers_list">1. OpenAI GPT (upcoming stage)\n2. Google Gemini (upcoming stage)</string>
-    <string name="batch0_version_label">Version: %1$s</string>
+
+    <!-- Common -->
+    <string name="state_loading">Loading…</string>
+    <string name="offline_banner">No internet connection. Local data remains readable.</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_stop">Stop</string>
+    <string name="action_pause">Pause</string>
+    <string name="action_resume">Resume</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_back">Back</string>
+    <string name="action_close">Close</string>
+    <string name="action_confirm">Confirm</string>
+    <string name="action_duplicate">Duplicate</string>
+    <string name="action_add">Add</string>
+    <string name="tokens_unavailable">Tokens: N/A</string>
+    <string name="tokens_reported">Tokens: %1$d (in %2$d / out %3$d)</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_chat">Chat</string>
+    <string name="nav_multirun">Multi-Run</string>
+    <string name="nav_agents">Agents</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- SCR-01 Onboarding -->
+    <string name="onb_badge">BYOK · Local-First · Android Keystore</string>
+    <string name="onb_title">Welcome to MUSE NEXUS</string>
+    <string name="onb_subtitle">A multi-provider, multi-agent AI workspace storing conversations locally and API keys in the device Keystore.</string>
+    <string name="onb_honest_notice">This app uses Bring Your Own Key (BYOK) with no proxy server. Prompts are sent directly to your selected provider host.</string>
+    <string name="onb_btn_add_provider">Add First Provider</string>
+    <string name="onb_btn_skip">Explore Offline (Skip)</string>
+    <string name="onb_providers_title">MVP Provider Priority</string>
+    <string name="onb_providers_desc">OpenAI GPT and Google Gemini are ready via official adapters. Initial status is always UNQUALIFIED until live connection is verified.</string>
+
+    <!-- SCR-02 Chat List -->
+    <string name="chat_list_title">Conversations</string>
+    <string name="chat_search_hint">Search local conversations…</string>
+    <string name="chat_new_btn">New Chat</string>
+    <string name="chat_empty_title">No conversations yet</string>
+    <string name="chat_empty_desc">Start a new chat with your chosen Agent. History stays stored locally on this device.</string>
+    <string name="chat_pick_agent_title">Select Agent for New Chat</string>
+    <string name="chat_no_agent_notice">No Agents yet. Create an Agent profile or add a Provider first.</string>
+    <string name="chat_delete_title">Delete Conversation?</string>
+    <string name="chat_delete_msg">All local messages in this conversation will be permanently deleted.</string>
+
+    <!-- SCR-03 Chat Detail -->
+    <string name="chat_input_hint">Write a message…</string>
+    <string name="chat_send">Send</string>
+    <string name="chat_preset_btn">Presets</string>
+    <string name="chat_export_md">Copy Markdown</string>
+    <string name="chat_streaming">Streaming…</string>
+    <string name="chat_partial_canceled">Partial · Stopped</string>
+    <string name="chat_partial_interrupted">Partial · Interrupted</string>
+    <string name="chat_status_failed">Failed</string>
+    <string name="chat_empty_detail">Start the conversation by sending a message below.</string>
+    <string name="chat_missing_provider">Provider is not configured or API key is missing in Vault.</string>
+    <string name="chat_open_providers">Open Provider Vault</string>
+
+    <!-- SCR-04 Multi-Run Hub -->
+    <string name="multirun_title">Multi-Run Hub</string>
+    <string name="multirun_tab_broadcast">Broadcast</string>
+    <string name="multirun_tab_chain">TaskChain</string>
+    <string name="multirun_tab_history">History</string>
+    <string name="multirun_interrupted_banner">%1$d execution(s) are INTERRUPTED after app restart. Billable requests are never auto-retried.</string>
+    <string name="multirun_new_broadcast">New Broadcast</string>
+    <string name="multirun_new_chain">New TaskChain</string>
+    <string name="multirun_empty_broadcast">No Broadcast runs yet. Send one prompt to multiple agents to compare responses.</string>
+    <string name="multirun_empty_chain">No TaskChains yet. Build a sequential pipeline up to 5 steps with explicit handoffs.</string>
+
+    <!-- SCR-05 Broadcast -->
+    <string name="broadcast_title">Broadcast</string>
+    <string name="broadcast_prompt_hint">Enter a prompt to compare across agents…</string>
+    <string name="broadcast_select_agents">Select Agents (min 1)</string>
+    <string name="broadcast_concurrency">Concurrency: %1$d</string>
+    <string name="broadcast_start">Start Broadcast</string>
+    <string name="broadcast_cancel_all">Cancel All</string>
+    <string name="broadcast_retry_target">Retry Target</string>
+    <string name="broadcast_retry_failed">Retry Failed/Interrupted</string>
+
+    <!-- SCR-06 TaskChain -->
+    <string name="chain_title">TaskChain Builder &amp; Runner</string>
+    <string name="chain_name_hint">TaskChain Name</string>
+    <string name="chain_input_hint">Initial input for step 1…</string>
+    <string name="chain_add_step">Add Step (max 5)</string>
+    <string name="chain_max_steps_reached">MVP limit: maximum 5 steps per TaskChain.</string>
+    <string name="chain_start">Run Chain</string>
+    <string name="chain_truncation_title">Context Truncation Warning</string>
+    <string name="chain_truncation_msg">Step %1$d output (%2$d chars) exceeds handoff limit (%3$d chars). %4$d chars will be dropped if you approve.</string>
+    <string name="chain_truncation_approve">Proceed (Truncate)</string>
+    <string name="chain_truncation_reject">Cancel Chain</string>
+    <string name="chain_handoff_inspector">Inspect Handoff</string>
+    <string name="chain_retry_step">Retry Step</string>
+    <string name="chain_pause_deferred">Pause scheduled after the active step completes.</string>
+
+    <!-- SCR-07 Agents & Presets -->
+    <string name="agents_title">Agents &amp; Presets</string>
+    <string name="agents_tab_agents">Agents</string>
+    <string name="agents_tab_presets">Presets</string>
+    <string name="agents_empty_title">No Agent profiles yet</string>
+    <string name="agents_empty_desc">Create an Agent profile to assign a provider, model, and custom system prompt.</string>
+    <string name="agents_test_in_chat">Test in Chat</string>
+    <string name="presets_empty_title">No Prompt Presets yet</string>
+    <string name="presets_empty_desc">Save reusable prompt templates to quickly insert into Chat.</string>
+    <string name="preset_editor_title">Prompt Preset</string>
+
+    <!-- SCR-08 Agent Editor -->
+    <string name="agent_editor_new">New Agent</string>
+    <string name="agent_editor_edit">Edit Agent</string>
+    <string name="agent_name_label">Agent Name</string>
+    <string name="agent_role_label">Role Description</string>
+    <string name="agent_provider_label">Provider</string>
+    <string name="agent_model_label">Model ID</string>
+    <string name="agent_system_prompt_label">System Prompt</string>
+    <string name="agent_temperature_label">Temperature (0.0 – 2.0, optional)</string>
+    <string name="agent_temperature_unsupported">This provider/model does not declare temperature support.</string>
+    <string name="agent_max_tokens_label">Max Output Tokens (optional)</string>
+    <string name="agent_delete_title">Delete Agent?</string>
+    <string name="agent_delete_msg">This Agent profile will be deleted. Existing conversations retain their name snapshot.</string>
+
+    <!-- SCR-09 Provider Registry -->
+    <string name="providers_title">Provider Registry</string>
+    <string name="providers_empty_title">No providers yet</string>
+    <string name="providers_empty_desc">Add OpenAI GPT or Google Gemini and store your API key inside Android Keystore Vault.</string>
+    <string name="providers_status_live_not_run">LIVE TEST NOT RUN</string>
+    <string name="providers_status_verified_live">VERIFIED_LIVE</string>
+    <string name="providers_status_unqualified">UNQUALIFIED</string>
+    <string name="providers_status_auth_invalid">AUTH_INVALID</string>
+    <string name="providers_status_needs_key">Needs API Key</string>
+
+    <!-- SCR-10 Provider Editor -->
+    <string name="provider_editor_new">Add Provider</string>
+    <string name="provider_editor_edit">Edit Provider &amp; Vault</string>
+    <string name="provider_privacy_notice">API keys are encrypted with Android Keystore AES-256-GCM and never shown again after saving. Prompts go directly to the selected Base URL.</string>
+    <string name="provider_id_label">Provider ID</string>
+    <string name="provider_name_label">Display Name</string>
+    <string name="provider_adapter_label">Adapter Type</string>
+    <string name="provider_baseurl_label">Base URL (HTTPS)</string>
+    <string name="provider_apikey_label">New API Key (optional when editing)</string>
+    <string name="provider_apikey_stored">Stored in Vault: %1$s</string>
+    <string name="provider_apikey_missing">No API key stored in Vault</string>
+    <string name="provider_test_connection">Test Connection</string>
+    <string name="provider_fetch_models">Fetch Models</string>
+    <string name="provider_delete_key">Delete API Key</string>
+    <string name="provider_delete_key_title">Delete API Key from Vault?</string>
+    <string name="provider_delete_key_msg">The encrypted credential in Android Keystore will be permanently deleted.</string>
+    <string name="provider_delete_title">Delete Provider Configuration?</string>
+    <string name="provider_delete_msg">The provider config and its Vault API key (if present) will be deleted.</string>
+    <string name="provider_models_heading">Model Catalog (%1$d)</string>
+
+    <!-- SCR-11 Analytics & Log -->
+    <string name="analytics_title">Local Analytics &amp; Log</string>
+    <string name="analytics_period_7d">7 Days</string>
+    <string name="analytics_period_30d">30 Days</string>
+    <string name="analytics_summary_runs">Total Runs</string>
+    <string name="analytics_summary_success">Succeeded</string>
+    <string name="analytics_summary_failed">Failed</string>
+    <string name="analytics_summary_latency">Avg Latency</string>
+    <string name="analytics_summary_tokens">Reported Tokens</string>
+    <string name="analytics_unavailable_count">%1$d run(s) without token metadata (UNAVAILABLE — not fabricated)</string>
+    <string name="analytics_filter_all">All</string>
+    <string name="analytics_filter_errors">Errors Only</string>
+    <string name="analytics_clear_logs">Clear Old Logs</string>
+    <string name="analytics_empty">No execution data in this time window yet.</string>
+    <string name="analytics_detail_title">Execution Detail</string>
+
+    <!-- SCR-12 Settings -->
+    <string name="settings_title">Settings &amp; Backup</string>
+    <string name="settings_providers_card">Providers &amp; Keystore Vault</string>
+    <string name="settings_providers_desc">Manage OpenAI, Gemini, API keys, and live connection tests</string>
+    <string name="settings_analytics_card">Local Analytics &amp; Execution Log</string>
+    <string name="settings_analytics_desc">7/30-day summary, redacted error states, and run details</string>
+    <string name="settings_theme_label">Theme</string>
+    <string name="settings_locale_label">Language</string>
+    <string name="settings_concurrency_label">Default Concurrency: %1$d</string>
+    <string name="settings_handoff_label">Default Handoff Limit (chars)</string>
+    <string name="settings_redact_logs">Auto-Redact Diagnostic Logs</string>
+    <string name="settings_export_btn">Export Config (Non-Secret)</string>
+    <string name="settings_import_btn">Import JSON Config</string>
+    <string name="settings_import_hint">Paste non-secret backup JSON here to preview…</string>
+    <string name="settings_import_preview_title">Confirm Config Import</string>
+    <string name="settings_clear_logs_btn">Clear Event Logs (&gt; 30 days)</string>
+    <string name="settings_about_title">About MUSE NEXUS</string>
+    <string name="settings_version_info">Version %1$s (Build %2$d) · Min SDK 26 · Target RAM 6 GB</string>
 </resources>
