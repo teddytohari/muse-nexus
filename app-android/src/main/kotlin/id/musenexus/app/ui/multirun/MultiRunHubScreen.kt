@@ -299,8 +299,8 @@ fun MultiRunHubScreen(
                                                 stringResource(
                                                     R.string.tokens_reported,
                                                     run.usage.totalTokens ?: 0,
-                                                    run.usage.promptTokens ?: 0,
-                                                    run.usage.completionTokens ?: 0
+                                                    run.usage.inputTokens ?: 0,
+                                                    run.usage.outputTokens ?: 0
                                                 )
                                             } else {
                                                 stringResource(R.string.tokens_unavailable)

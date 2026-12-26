@@ -108,7 +108,7 @@ class ProviderAndSettingsViewModelTest {
                 idempotencyKey = IdempotencyKey("k1"),
                 status = ExecutionRunStatus.SUCCEEDED,
                 latencyMs = 100L,
-                usage = TokenUsage.reported(promptTokens = 10, completionTokens = 20, totalTokens = 30),
+                usage = TokenUsage.reported(inputTokens = 10, outputTokens = 20, totalTokens = 30),
                 startedAtEpochMs = now - 1000L,
                 endedAtEpochMs = now - 900L
             )

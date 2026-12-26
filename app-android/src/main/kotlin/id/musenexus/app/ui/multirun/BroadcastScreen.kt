@@ -291,8 +291,8 @@ private fun BroadcastTargetCard(
                     stringResource(
                         R.string.tokens_reported,
                         target.usage.totalTokens ?: 0,
-                        target.usage.promptTokens ?: 0,
-                        target.usage.completionTokens ?: 0
+                        target.usage.inputTokens ?: 0,
+                        target.usage.outputTokens ?: 0
                     )
                 } else {
                     stringResource(R.string.tokens_unavailable)
