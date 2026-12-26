@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         appContainer.connectivityMonitor.start()
+        (application as? MuseNexusApplication)?.resetMemoryPressureOnForeground()
     }
 
     override fun onStop() {

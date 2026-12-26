@@ -214,6 +214,33 @@ class ChatAndMultiRunViewModelTest {
         assertEquals(BroadcastItemStatus.SUCCEEDED, openaiTarget.status)
         assertEquals(BroadcastItemStatus.FAILED, geminiTarget.status)
         assertTrue(vm.uiState.value.canRetryPersisted)
+
+        // Regression test: reloading persisted run must strip "${runId}_" prefix so retryPersistedFailed matches targets
+        var openAiCalls = 0
+        container.openAiAdapter.streamHandler = { _, _ ->
+            openAiCalls++
+            flow {
+                emit(StreamEvent.TextDelta("unexpected-rerun"))
+                emit(StreamEvent.Completed(FinishReason.STOP, TokenUsage.unavailable()))
+            }
+        }
+        container.geminiAdapter.streamHandler = { _, _ ->
+            flow {
+                emit(StreamEvent.TextDelta("gemini-retry-ok"))
+                emit(StreamEvent.Completed(FinishReason.STOP, TokenUsage.unavailable()))
+            }
+        }
+
+        val reloadedVm = BroadcastViewModel(container, initialRunId = snapshot.broadcastRunId.value)
+        advanceUntilIdle()
+        reloadedVm.retryPersistedFailed()
+        advanceUntilIdle()
+
+        val retriedSnapshot = reloadedVm.uiState.value.activeSnapshot
+        assertNotNull(retriedSnapshot)
+        assertEquals(0, openAiCalls)
+        assertEquals(BroadcastItemStatus.SUCCEEDED, retriedSnapshot!!.targets.first { it.agentId == agent1.id }.status)
+        assertEquals(BroadcastItemStatus.SUCCEEDED, retriedSnapshot.targets.first { it.agentId == agent2.id }.status)
     }
 
     @Test

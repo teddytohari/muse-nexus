@@ -19,6 +19,7 @@ import id.musenexus.domain.security.RedactionPolicy
 import id.musenexus.domain.security.UrlSafetyPolicy
 import id.musenexus.domain.security.UrlValidationResult
 import id.musenexus.domain.security.VaultOperationException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -208,14 +209,17 @@ class ProviderEditorViewModel(
      * into [id.musenexus.domain.security.SecretVault]. Always zeroes [apiKeyChars] in `finally`.
      */
     fun save(apiKeyChars: CharArray?, navigateBackOnSuccess: Boolean = false) {
+        if (_uiState.value.isSaving) {
+            apiKeyChars?.fill('\u0000')
+            return
+        }
         val snapshot = _uiState.value
         val localSecretCopy = apiKeyChars?.copyOf()
         apiKeyChars?.fill('\u0000')
+        _uiState.update { it.copy(isSaving = true, feedbackMessage = null, feedbackIsError = false) }
 
         viewModelScope.launch {
             try {
-                _uiState.update { it.copy(isSaving = true, feedbackMessage = null, feedbackIsError = false) }
-
                 val cleanId = snapshot.providerId.trim()
                 val cleanName = snapshot.displayName.trim()
                 val cleanUrl = snapshot.baseUrl.trim()
@@ -243,13 +247,23 @@ class ProviderEditorViewModel(
                     return@launch
                 }
 
+                val existingCfg = container.providerConfigRepository.getById(ProviderId(cleanId))
+                val keyReplaced = localSecretCopy != null && localSecretCopy.isNotEmpty()
+                val urlChanged = existingCfg != null && existingCfg.baseUrl != cleanUrl
+
                 val credRef = existingCredentialRef ?: CredentialRef(buildSafeCredentialAlias(cleanId))
                 var finalCredRef: CredentialRef? = existingCredentialRef
 
-                if (localSecretCopy != null && localSecretCopy.isNotEmpty()) {
-                    container.secretVault.put(credRef, localSecretCopy)
+                if (keyReplaced) {
+                    container.secretVault.put(credRef, localSecretCopy!!)
                     finalCredRef = credRef
                     existingCredentialRef = credRef
+                }
+
+                val nextStatus = if (keyReplaced || urlChanged || existingCfg == null) {
+                    ProviderStatus.CUSTOM_UNVERIFIED
+                } else {
+                    snapshot.status
                 }
 
                 val authScheme = when (snapshot.adapterType) {
@@ -266,7 +280,7 @@ class ProviderEditorViewModel(
                     credentialRef = finalCredRef,
                     allowCleartextLocal = false,
                     declaredCapabilities = capabilities,
-                    status = snapshot.status
+                    status = nextStatus
                 )
 
                 val existingModels = container.providerConfigRepository.getCachedModels(config.id)
@@ -276,6 +290,9 @@ class ProviderEditorViewModel(
                     updatedAtEpochMs = System.currentTimeMillis()
                 )
                 container.ensureAdapterRegistered(config)
+                if (keyReplaced || urlChanged) {
+                    container.providerAdapterRegistry.resetQualification(config.id)
+                }
 
                 val fingerprint = finalCredRef?.let { ref ->
                     try {
@@ -288,6 +305,8 @@ class ProviderEditorViewModel(
                     it.copy(
                         isSaving = false,
                         isEditingExisting = true,
+                        status = nextStatus,
+                        qualificationStatus = container.qualificationStatusOf(config.id),
                         maskedFingerprint = fingerprint,
                         cachedModels = existingModels,
                         feedbackMessage = "Konfigurasi tersimpan aman di perangkat.",
@@ -295,6 +314,8 @@ class ProviderEditorViewModel(
                         savedSuccessfully = navigateBackOnSuccess
                     )
                 }
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (ex: Exception) {
                 _uiState.update {
                     it.copy(
@@ -310,105 +331,127 @@ class ProviderEditorViewModel(
     }
 
     fun testConnection() {
+        if (_uiState.value.isTesting) return
+        _uiState.update { it.copy(isTesting = true, feedbackMessage = null, feedbackIsError = false) }
         viewModelScope.launch {
-            val snapshot = _uiState.value
-            val config = container.providerConfigRepository.getById(ProviderId(snapshot.providerId))
-            if (config == null) {
-                _uiState.update {
-                    it.copy(
-                        feedbackMessage = "Simpan konfigurasi provider terlebih dahulu sebelum tes koneksi.",
-                        feedbackIsError = true
-                    )
-                }
-                return@launch
-            }
-
-            _uiState.update { it.copy(isTesting = true, feedbackMessage = null, feedbackIsError = false) }
-            container.ensureAdapterRegistered(config)
-            when (val result = container.providerClient.testConnection(config)) {
-                is ConnectionTestResult.Success -> {
-                    val models = container.providerConfigRepository.getCachedModels(config.id)
-                    val firstModelId = models.firstOrNull()?.id
-                    val updatedStatus = ProviderStatus.VERIFIED
-                    container.providerConfigRepository.upsert(
-                        config = config.copy(status = updatedStatus),
-                        cachedModels = models,
-                        updatedAtEpochMs = System.currentTimeMillis()
-                    )
-                    if (firstModelId != null) {
-                        container.providerAdapterRegistry.markVerifiedLive(
-                            providerId = config.id,
-                            verifiedAtEpochMs = System.currentTimeMillis(),
-                            verifiedModelId = firstModelId
-                        )
-                    }
+            try {
+                val snapshot = _uiState.value
+                val config = container.providerConfigRepository.getById(ProviderId(snapshot.providerId))
+                if (config == null) {
                     _uiState.update {
                         it.copy(
                             isTesting = false,
-                            status = updatedStatus,
-                            qualificationStatus = container.qualificationStatusOf(config.id),
-                            feedbackMessage = "Koneksi berhasil (${result.latencyMs} ms): ${RedactionPolicy.redact(result.message)}",
-                            feedbackIsError = false
-                        )
-                    }
-                }
-                is ConnectionTestResult.Failure -> {
-                    val err = result.error
-                    val updatedStatus = when (err.category) {
-                        ProviderErrorCategory.AUTHENTICATION,
-                        ProviderErrorCategory.AUTHORIZATION -> ProviderStatus.AUTH_INVALID
-                        else -> ProviderStatus.DEGRADED
-                    }
-                    val models = container.providerConfigRepository.getCachedModels(config.id)
-                    container.providerConfigRepository.upsert(
-                        config = config.copy(status = updatedStatus),
-                        cachedModels = models,
-                        updatedAtEpochMs = System.currentTimeMillis()
-                    )
-                    _uiState.update {
-                        it.copy(
-                            isTesting = false,
-                            status = updatedStatus,
-                            feedbackMessage = "${RedactionPolicy.redact(err.sanitizedMessage)} — ${RedactionPolicy.redact(err.recoveryHint)}",
+                            feedbackMessage = "Simpan konfigurasi provider terlebih dahulu sebelum tes koneksi.",
                             feedbackIsError = true
                         )
                     }
+                    return@launch
+                }
+
+                container.ensureAdapterRegistered(config)
+                when (val result = container.providerClient.testConnection(config)) {
+                    is ConnectionTestResult.Success -> {
+                        val models = container.providerConfigRepository.getCachedModels(config.id)
+                        val updatedStatus = ProviderStatus.VERIFIED
+                        container.providerConfigRepository.upsert(
+                            config = config.copy(status = updatedStatus),
+                            cachedModels = models,
+                            updatedAtEpochMs = System.currentTimeMillis()
+                        )
+                        // Honest qualification rule: GET /models verifies connectivity/auth only,
+                        // NOT live model generation — keep qualificationStatus unchanged (UNQUALIFIED).
+                        _uiState.update {
+                            it.copy(
+                                isTesting = false,
+                                status = updatedStatus,
+                                qualificationStatus = container.qualificationStatusOf(config.id),
+                                feedbackMessage = "Koneksi & autentikasi berhasil (${result.latencyMs} ms). Generasi live model belum diuji (UNQUALIFIED).",
+                                feedbackIsError = false
+                            )
+                        }
+                    }
+                    is ConnectionTestResult.Failure -> {
+                        val err = result.error
+                        val updatedStatus = when (err.category) {
+                            ProviderErrorCategory.AUTHENTICATION,
+                            ProviderErrorCategory.AUTHORIZATION -> ProviderStatus.AUTH_INVALID
+                            else -> ProviderStatus.DEGRADED
+                        }
+                        val models = container.providerConfigRepository.getCachedModels(config.id)
+                        container.providerConfigRepository.upsert(
+                            config = config.copy(status = updatedStatus),
+                            cachedModels = models,
+                            updatedAtEpochMs = System.currentTimeMillis()
+                        )
+                        _uiState.update {
+                            it.copy(
+                                isTesting = false,
+                                status = updatedStatus,
+                                feedbackMessage = "${RedactionPolicy.redact(err.sanitizedMessage)} — ${RedactionPolicy.redact(err.recoveryHint)}",
+                                feedbackIsError = true
+                            )
+                        }
+                    }
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (ex: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isTesting = false,
+                        feedbackMessage = RedactionPolicy.redact(ex.message ?: "Tes koneksi gagal."),
+                        feedbackIsError = true
+                    )
                 }
             }
         }
     }
 
     fun fetchModels() {
+        if (_uiState.value.isFetchingModels) return
+        _uiState.update { it.copy(isFetchingModels = true, feedbackMessage = null, feedbackIsError = false) }
         viewModelScope.launch {
-            val snapshot = _uiState.value
-            val config = container.providerConfigRepository.getById(ProviderId(snapshot.providerId))
-            if (config == null) {
-                _uiState.update {
-                    it.copy(
-                        feedbackMessage = "Simpan konfigurasi provider terlebih dahulu.",
-                        feedbackIsError = true
-                    )
+            try {
+                val snapshot = _uiState.value
+                val config = container.providerConfigRepository.getById(ProviderId(snapshot.providerId))
+                if (config == null) {
+                    _uiState.update {
+                        it.copy(
+                            isFetchingModels = false,
+                            feedbackMessage = "Simpan konfigurasi provider terlebih dahulu.",
+                            feedbackIsError = true
+                        )
+                    }
+                    return@launch
                 }
-                return@launch
-            }
-            _uiState.update { it.copy(isFetchingModels = true, feedbackMessage = null, feedbackIsError = false) }
-            container.ensureAdapterRegistered(config)
-            val discovery = container.providerClient.listAndMergeModels(config)
-            discovery.onSuccess { res ->
-                container.providerConfigRepository.upsert(
-                    config = config,
-                    cachedModels = res.catalogSnapshot,
-                    updatedAtEpochMs = System.currentTimeMillis()
-                )
-                _uiState.update {
-                    it.copy(
-                        isFetchingModels = false,
+                container.ensureAdapterRegistered(config)
+                val discovery = container.providerClient.listAndMergeModels(config)
+                discovery.onSuccess { res ->
+                    container.providerConfigRepository.upsert(
+                        config = config,
                         cachedModels = res.catalogSnapshot,
-                        feedbackMessage = "Ditemukan ${res.discovered.size} model (baru: ${res.addedCount}, disimpan: ${res.retainedCount}).",
-                        feedbackIsError = false
+                        updatedAtEpochMs = System.currentTimeMillis()
                     )
+                    _uiState.update {
+                        it.copy(
+                            isFetchingModels = false,
+                            cachedModels = res.catalogSnapshot,
+                            feedbackMessage = "Ditemukan ${res.discovered.size} model (baru: ${res.addedCount}, disimpan: ${res.retainedCount}).",
+                            feedbackIsError = false
+                        )
+                    }
+                }.onFailure { ex ->
+                    _uiState.update {
+                        it.copy(
+                            isFetchingModels = false,
+                            feedbackMessage = RedactionPolicy.redact(ex.message ?: "Gagal mengambil daftar model."),
+                            feedbackIsError = true
+                        )
+                    }
                 }
-            }.onFailure { ex ->
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (ex: Exception) {
                 _uiState.update {
                     it.copy(
                         isFetchingModels = false,
@@ -424,8 +467,9 @@ class ProviderEditorViewModel(
         val ref = existingCredentialRef ?: return
         viewModelScope.launch {
             try {
+                val providerId = ProviderId(_uiState.value.providerId)
                 container.secretVault.delete(ref)
-                val cfg = container.providerConfigRepository.getById(ProviderId(_uiState.value.providerId))
+                val cfg = container.providerConfigRepository.getById(providerId)
                 if (cfg != null) {
                     val models = container.providerConfigRepository.getCachedModels(cfg.id)
                     container.providerConfigRepository.upsert(
@@ -434,6 +478,7 @@ class ProviderEditorViewModel(
                         updatedAtEpochMs = System.currentTimeMillis()
                     )
                 }
+                container.providerAdapterRegistry.resetQualification(providerId)
                 existingCredentialRef = null
                 _uiState.update {
                     it.copy(
@@ -444,6 +489,8 @@ class ProviderEditorViewModel(
                         feedbackIsError = false
                     )
                 }
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (ex: Exception) {
                 _uiState.update {
                     it.copy(
@@ -459,11 +506,15 @@ class ProviderEditorViewModel(
         val id = _uiState.value.providerId
         viewModelScope.launch {
             try {
+                val providerId = ProviderId(id)
                 existingCredentialRef?.let { ref ->
                     container.secretVault.delete(ref)
                 }
-                container.providerConfigRepository.delete(ProviderId(id))
+                container.providerConfigRepository.delete(providerId)
+                container.providerAdapterRegistry.unregister(providerId)
                 _uiState.update { it.copy(deletedSuccessfully = true) }
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (ex: Exception) {
                 _uiState.update {
                     it.copy(

@@ -17,6 +17,9 @@ import id.musenexus.domain.resource.ResourceBudgetConfig
 import id.musenexus.domain.security.RedactionPolicy
 import id.musenexus.domain.taskchain.TaskChainConstants
 import java.time.Instant
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,7 +27,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import org.json.JSONObject
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonPrimitive
 
 data class AnalyticsUiState(
     val isLoading: Boolean = true,
@@ -193,7 +202,8 @@ data class SettingsUiState(
 
 class SettingsViewModel(
     private val container: AppContainer,
-    private val clockNowMs: () -> Long = { System.currentTimeMillis() }
+    private val clockNowMs: () -> Long = { System.currentTimeMillis() },
+    private val parseDispatcher: CoroutineDispatcher = Dispatchers.Default
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -208,10 +218,15 @@ class SettingsViewModel(
                     }
                 }
                 .collect { prefs ->
-                    _uiState.update {
-                        it.copy(
+                    _uiState.update { state ->
+                        val syncedHandoff = if (state.handoffCharsText == state.preferences.defaultMaxHandoffChars.toString()) {
+                            prefs.defaultMaxHandoffChars.toString()
+                        } else {
+                            state.handoffCharsText
+                        }
+                        state.copy(
                             preferences = prefs,
-                            handoffCharsText = prefs.defaultMaxHandoffChars.toString()
+                            handoffCharsText = syncedHandoff
                         )
                     }
                 }
@@ -229,8 +244,16 @@ class SettingsViewModel(
     fun updateDefaultConcurrency(value: Int) {
         val bounded = value.coerceIn(ResourceBudgetConfig.MIN_CONCURRENCY, ResourceBudgetConfig.MAX_CONCURRENCY)
         viewModelScope.launch {
-            container.appPreferencesRepository.update { it.copy(defaultMaxConcurrency = bounded) }
-            container.resourceBudgetManager.updateConfig(ResourceBudgetConfig(userMaxConcurrency = bounded))
+            try {
+                container.appPreferencesRepository.update { it.copy(defaultMaxConcurrency = bounded) }
+                container.resourceBudgetManager.updateConfig(ResourceBudgetConfig(userMaxConcurrency = bounded))
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (ex: Exception) {
+                _uiState.update {
+                    it.copy(errorMessage = RedactionPolicy.redact(ex.message ?: "Gagal memperbarui konkurensi."))
+                }
+            }
         }
     }
 
@@ -265,6 +288,8 @@ class SettingsViewModel(
                         errorMessage = null
                     )
                 }
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (ex: Exception) {
                 _uiState.update {
                     it.copy(errorMessage = RedactionPolicy.redact(ex.message ?: "Gagal membuat export JSON."))
@@ -287,56 +312,82 @@ class SettingsViewModel(
             _uiState.update { it.copy(errorMessage = "Tempel JSON konfigurasi terlebih dahulu.") }
             return
         }
-        try {
-            val obj = JSONObject(raw)
-            val app = obj.optString("app", "")
-            if (app != "muse-nexus") {
-                _uiState.update { it.copy(errorMessage = "File bukan backup MUSE NEXUS yang valid (app='$app').") }
-                return
-            }
-            val forbiddenKeys = listOf("apiKey", "api_key", "credentialRef", "secret", "password", "token")
-            val foundForbidden = containsForbiddenKey(obj, forbiddenKeys)
-            if (foundForbidden != null) {
-                _uiState.update {
-                    it.copy(errorMessage = "Import ditolak: ditemukan field rahasia '$foundForbidden'. Hapus secret sebelum import.")
+        viewModelScope.launch {
+            try {
+                val parsed = withContext(parseDispatcher) {
+                    parseAndValidateImportPreview(raw)
                 }
-                return
-            }
-            val preview = ImportPreview(
-                rawJson = raw,
-                providersCount = obj.optJSONArray("providers")?.length() ?: 0,
-                agentsCount = obj.optJSONArray("agents")?.length() ?: 0,
-                presetsCount = obj.optJSONArray("presets")?.length() ?: 0,
-                templatesCount = obj.optJSONArray("taskChainTemplates")?.length() ?: 0,
-                schemaVersion = obj.optInt("schemaVersion", -1)
-            )
-            _uiState.update { it.copy(pendingImportPreview = preview, errorMessage = null) }
-        } catch (ex: Exception) {
-            _uiState.update {
-                it.copy(errorMessage = "JSON tidak valid: ${RedactionPolicy.redact(ex.message ?: "format salah")}")
+                parsed.onSuccess { preview ->
+                    _uiState.update { it.copy(pendingImportPreview = preview, errorMessage = null) }
+                }.onFailure { err ->
+                    _uiState.update {
+                        it.copy(errorMessage = RedactionPolicy.redact(err.message ?: "JSON tidak valid."))
+                    }
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (ex: Exception) {
+                _uiState.update {
+                    it.copy(errorMessage = "JSON tidak valid: ${RedactionPolicy.redact(ex.message ?: "format salah")}")
+                }
             }
         }
     }
 
-    private fun containsForbiddenKey(element: Any?, forbidden: List<String>): String? {
+    private fun parseAndValidateImportPreview(raw: String): Result<ImportPreview> = runCatching {
+        val element = Json.parseToJsonElement(raw)
+        val obj = element as? JsonObject
+            ?: return Result.failure(IllegalArgumentException("Root JSON harus berupa objek."))
+        val app = obj["app"]?.jsonPrimitive?.content.orEmpty()
+        if (app != "muse-nexus") {
+            return Result.failure(IllegalArgumentException("File bukan backup MUSE NEXUS yang valid (app='$app')."))
+        }
+        val forbiddenNormalized = setOf(
+            "apikey",
+            "apisecret",
+            "credentialref",
+            "secret",
+            "password",
+            "token",
+            "accesstoken",
+            "authorization",
+            "cookie"
+        )
+        val foundForbidden = containsForbiddenKey(obj, forbiddenNormalized)
+        if (foundForbidden != null) {
+            return Result.failure(
+                IllegalArgumentException("Import ditolak: ditemukan field rahasia '$foundForbidden'. Hapus secret sebelum import.")
+            )
+        }
+        ImportPreview(
+            rawJson = raw,
+            providersCount = (obj["providers"] as? JsonArray)?.size ?: 0,
+            agentsCount = (obj["agents"] as? JsonArray)?.size ?: 0,
+            presetsCount = (obj["presets"] as? JsonArray)?.size ?: 0,
+            templatesCount = (obj["taskChainTemplates"] as? JsonArray)?.size ?: 0,
+            schemaVersion = obj["schemaVersion"]?.jsonPrimitive?.intOrNull ?: -1
+        )
+    }
+
+    private fun containsForbiddenKey(element: JsonElement, forbiddenNormalized: Set<String>): String? {
         when (element) {
-            is JSONObject -> {
-                val keys = element.keys()
-                while (keys.hasNext()) {
-                    val key = keys.next()
-                    if (forbidden.any { it.equals(key, ignoreCase = true) }) {
+            is JsonObject -> {
+                for ((key, value) in element) {
+                    val normalized = key.lowercase().replace("_", "").replace("-", "")
+                    if (normalized in forbiddenNormalized) {
                         return key
                     }
-                    val nested = containsForbiddenKey(element.opt(key), forbidden)
+                    val nested = containsForbiddenKey(value, forbiddenNormalized)
                     if (nested != null) return nested
                 }
             }
-            is org.json.JSONArray -> {
-                for (i in 0 until element.length()) {
-                    val nested = containsForbiddenKey(element.opt(i), forbidden)
+            is JsonArray -> {
+                for (item in element) {
+                    val nested = containsForbiddenKey(item, forbiddenNormalized)
                     if (nested != null) return nested
                 }
             }
+            else -> Unit
         }
         return null
     }

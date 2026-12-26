@@ -79,16 +79,16 @@ class ProviderAndSettingsViewModelTest {
         advanceUntilIdle()
         assertEquals(CapabilityQualificationStatus.UNQUALIFIED, container.qualificationStatusOf(ProviderId("openai")))
 
-        // Fetch models then test connection -> honest VERIFIED_LIVE
+        // Fetch models then test connection -> connectivity VERIFIED, model generation still honestly UNQUALIFIED
         vm.fetchModels()
         advanceUntilIdle()
         assertEquals(1, vm.uiState.value.cachedModels.size)
 
         vm.testConnection()
         advanceUntilIdle()
-        assertEquals(CapabilityQualificationStatus.VERIFIED_LIVE, container.qualificationStatusOf(ProviderId("openai")))
+        assertEquals(CapabilityQualificationStatus.UNQUALIFIED, container.qualificationStatusOf(ProviderId("openai")))
 
-        // Delete key clears vault fingerprint and resets qualification
+        // Delete key clears vault fingerprint and keeps qualification UNQUALIFIED
         vm.deleteKey()
         advanceUntilIdle()
         assertNull(vm.uiState.value.maskedFingerprint)
@@ -153,12 +153,13 @@ class ProviderAndSettingsViewModelTest {
     @Test
     fun settingsRejectsSecretFieldsInImportAndSyncsConcurrency() = runTest(testDispatcher) {
         val container = FakeAppContainer()
-        val vm = SettingsViewModel(container, clockNowMs = { 1_766_700_000_000L })
+        val vm = SettingsViewModel(container, clockNowMs = { 1_766_700_000_000L }, parseDispatcher = testDispatcher)
         advanceUntilIdle()
 
-        // Secret rejection
+        // Secret rejection (async on Dispatchers.Default)
         vm.onImportInputChange("""{"schemaVersion":1,"app":"muse-nexus","providers":[{"id":"x","apiKey":"forbidden"}]}""")
         vm.previewImport()
+        advanceUntilIdle()
         assertNull(vm.uiState.value.pendingImportPreview)
         assertTrue(vm.uiState.value.errorMessage?.contains("apiKey", ignoreCase = true) == true)
 
@@ -166,6 +167,7 @@ class ProviderAndSettingsViewModelTest {
         val validJson = """{"schemaVersion":1,"app":"muse-nexus","providers":[],"agents":[],"presets":[],"taskChainTemplates":[]}"""
         vm.onImportInputChange(validJson)
         vm.previewImport()
+        advanceUntilIdle()
         assertNotNull(vm.uiState.value.pendingImportPreview)
 
         vm.confirmImport(ImportConflictStrategy.SKIP_EXISTING)

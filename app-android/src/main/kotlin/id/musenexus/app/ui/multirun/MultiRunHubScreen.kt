@@ -27,6 +27,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -37,13 +38,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import id.musenexus.app.R
+import id.musenexus.app.ui.components.ConfirmActionDialog
 import id.musenexus.app.ui.components.EmptyState
 import id.musenexus.app.ui.components.ErrorBanner
 import id.musenexus.app.ui.components.LoadingState
 import id.musenexus.app.ui.components.StatusChip
 import id.musenexus.app.ui.components.StatusTone
+import id.musenexus.domain.model.BroadcastRunId
 import id.musenexus.domain.model.BroadcastRunStatus
 import id.musenexus.domain.model.ExecutionRunStatus
+import id.musenexus.domain.model.TaskChainRunId
 import id.musenexus.domain.model.UsageSource
 import id.musenexus.domain.taskchain.TaskChainRunStatus
 
@@ -57,6 +61,8 @@ fun MultiRunHubScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var selectedTab by remember { mutableIntStateOf(0) }
+    var pendingDeleteBroadcast by remember { mutableStateOf<BroadcastRunId?>(null) }
+    var pendingDeleteChain by remember { mutableStateOf<TaskChainRunId?>(null) }
 
     Scaffold(
         topBar = {
@@ -174,7 +180,7 @@ fun MultiRunHubScreen(
                                                     )
                                                 }
                                             }
-                                            IconButton(onClick = { viewModel.deleteBroadcast(run.id) }) {
+                                            IconButton(onClick = { pendingDeleteBroadcast = run.id }) {
                                                 Icon(
                                                     Icons.Filled.Delete,
                                                     contentDescription = stringResource(R.string.action_delete)
@@ -245,7 +251,7 @@ fun MultiRunHubScreen(
                                                     )
                                                 }
                                             }
-                                            IconButton(onClick = { viewModel.deleteTaskChain(chain.runId) }) {
+                                            IconButton(onClick = { pendingDeleteChain = chain.runId }) {
                                                 Icon(
                                                     Icons.Filled.Delete,
                                                     contentDescription = stringResource(R.string.action_delete)
@@ -319,6 +325,34 @@ fun MultiRunHubScreen(
                 }
             }
         }
+    }
+
+    pendingDeleteBroadcast?.let { runId ->
+        ConfirmActionDialog(
+            title = "Hapus Riwayat Broadcast?",
+            message = "Riwayat dan seluruh hasil target Broadcast ini akan dihapus permanen.",
+            confirmLabel = stringResource(R.string.action_delete),
+            destructive = true,
+            onConfirm = {
+                viewModel.deleteBroadcast(runId)
+                pendingDeleteBroadcast = null
+            },
+            onDismiss = { pendingDeleteBroadcast = null }
+        )
+    }
+
+    pendingDeleteChain?.let { runId ->
+        ConfirmActionDialog(
+            title = "Hapus Riwayat TaskChain?",
+            message = "Riwayat langkah dan output TaskChain ini akan dihapus permanen.",
+            confirmLabel = stringResource(R.string.action_delete),
+            destructive = true,
+            onConfirm = {
+                viewModel.deleteTaskChain(runId)
+                pendingDeleteChain = null
+            },
+            onDismiss = { pendingDeleteChain = null }
+        )
     }
 }
 

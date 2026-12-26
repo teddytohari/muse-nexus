@@ -207,7 +207,6 @@ class DefaultAppContainer(
     override suspend fun runStartupInitialization() {
         initMutex.withLock {
             if (startupCompleted) return
-            startupCompleted = true
 
             // 1. Reconcile any orphaned in-flight executions safely without auto-retrying billable calls
             val report = startupRecoveryCoordinator.recoverOnStartup()
@@ -224,6 +223,7 @@ class DefaultAppContainer(
             for (cfg in persistedProviders) {
                 ensureAdapterRegistered(cfg)
             }
+            startupCompleted = true
         }
     }
 

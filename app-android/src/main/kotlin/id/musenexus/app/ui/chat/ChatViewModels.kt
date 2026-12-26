@@ -28,6 +28,7 @@ import id.musenexus.runtime.chat.ActiveChatExecution
 import id.musenexus.runtime.chat.ChatExecutionRequest
 import id.musenexus.runtime.chat.ChatLifecycleState
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -190,52 +191,91 @@ class ChatDetailViewModel(
 
     private fun loadContextAndObserve() {
         viewModelScope.launch {
-            val conv = container.conversationRepository.getConversation(conversationId)
-            if (conv == null) {
-                _uiState.update { it.copy(isLoading = false, generalError = "Percakapan tidak ditemukan.") }
-                return@launch
-            }
-            val agent = container.agentProfileRepository.getById(conv.agentId)
-            val providerCfg = agent?.let { container.providerConfigRepository.getById(it.providerId) }
-            val models = providerCfg?.let { container.providerConfigRepository.getCachedModels(it.id) }.orEmpty()
-            if (providerCfg != null) {
-                container.ensureAdapterRegistered(providerCfg)
-            }
-            val keyExists = providerCfg?.credentialRef?.let { ref ->
-                try {
-                    container.secretVault.exists(ref)
-                } catch (_: Exception) {
-                    false
+            try {
+                val conv = container.conversationRepository.getConversation(conversationId)
+                if (conv == null) {
+                    _uiState.update { it.copy(isLoading = false, generalError = "Percakapan tidak ditemukan.") }
+                    return@launch
                 }
-            } ?: false
+                val initialAgent = container.agentProfileRepository.getById(conv.agentId)
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        conversation = conv,
+                        agent = initialAgent,
+                        selectedModelId = initialAgent?.modelId?.value.orEmpty()
+                    )
+                }
 
-            _uiState.update {
-                it.copy(
-                    isLoading = false,
-                    conversation = conv,
-                    agent = agent,
-                    providerConfig = providerCfg,
-                    availableModels = models,
-                    selectedModelId = agent?.modelId?.value ?: models.firstOrNull()?.id?.value.orEmpty(),
-                    providerMissingWarning = providerCfg == null || !keyExists
-                )
-            }
-
-            launch {
-                container.conversationRepository.observeMessages(conversationId)
-                    .catch { ex ->
-                        _uiState.update {
-                            it.copy(generalError = RedactionPolicy.redact(ex.message ?: "Gagal memuat pesan."))
+                launch {
+                    combine(
+                        container.agentProfileRepository.observeActive(),
+                        container.providerConfigRepository.observeAll()
+                    ) { agents, providers ->
+                        val agent = agents.firstOrNull { it.id == conv.agentId } ?: initialAgent
+                        val providerCfg = agent?.let { a -> providers.firstOrNull { it.id == a.providerId } }
+                        Triple(agent, providerCfg, Unit)
+                    }
+                        .catch { ex ->
+                            _uiState.update {
+                                it.copy(generalError = RedactionPolicy.redact(ex.message ?: "Gagal memuat konfigurasi provider."))
+                            }
                         }
-                    }
-                    .collect { msgs ->
-                        _uiState.update { it.copy(messages = msgs) }
-                    }
-            }
+                        .collect { (agent, providerCfg, _) ->
+                            val models = providerCfg?.let { container.providerConfigRepository.getCachedModels(it.id) }.orEmpty()
+                            if (providerCfg != null) {
+                                container.ensureAdapterRegistered(providerCfg)
+                            }
+                            val keyExists = providerCfg?.credentialRef?.let { ref ->
+                                try {
+                                    container.secretVault.exists(ref)
+                                } catch (ce: CancellationException) {
+                                    throw ce
+                                } catch (_: Exception) {
+                                    false
+                                }
+                            } ?: false
+                            _uiState.update { current ->
+                                current.copy(
+                                    agent = agent,
+                                    providerConfig = providerCfg,
+                                    availableModels = models,
+                                    selectedModelId = current.selectedModelId.ifBlank {
+                                        agent?.modelId?.value ?: models.firstOrNull()?.id?.value.orEmpty()
+                                    },
+                                    providerMissingWarning = providerCfg == null || !keyExists
+                                )
+                            }
+                        }
+                }
 
-            launch {
-                container.promptPresetRepository.observeAll().collect { presets ->
-                    _uiState.update { it.copy(presets = presets) }
+                launch {
+                    container.conversationRepository.observeMessages(conversationId)
+                        .catch { ex ->
+                            _uiState.update {
+                                it.copy(generalError = RedactionPolicy.redact(ex.message ?: "Gagal memuat pesan."))
+                            }
+                        }
+                        .collect { msgs ->
+                            _uiState.update { it.copy(messages = msgs) }
+                        }
+                }
+
+                launch {
+                    container.promptPresetRepository.observeAll()
+                        .catch { /* Keep previous presets if read fails transiently */ }
+                        .collect { presets ->
+                            _uiState.update { it.copy(presets = presets) }
+                        }
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (ex: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        generalError = RedactionPolicy.redact(ex.message ?: "Gagal memuat percakapan.")
+                    )
                 }
             }
         }
@@ -317,7 +357,11 @@ class ChatDetailViewModel(
             .map { ChatMessage(it.role, it.content) }
             .toMutableList()
 
-        if (persistUserMessage || historyMessages.lastOrNull()?.content != userText) {
+        val lastMsg = historyMessages.lastOrNull()
+        val alreadyHasUserPrompt = lastMsg != null &&
+            lastMsg.role == MessageRole.USER &&
+            lastMsg.content == userText
+        if (persistUserMessage || !alreadyHasUserPrompt) {
             historyMessages.add(ChatMessage(MessageRole.USER, userText))
         }
 

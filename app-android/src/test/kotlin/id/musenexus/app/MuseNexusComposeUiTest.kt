@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import id.musenexus.app.ui.navigation.MuseNexusApp
@@ -16,7 +17,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], qualifiers = "w412dp-h915dp-xxhdpi")
 class MuseNexusComposeUiTest {
 
     @get:Rule
@@ -36,7 +37,7 @@ class MuseNexusComposeUiTest {
 
         // SCR-01 Onboarding visible
         composeTestRule.onNodeWithText("Selamat datang di MUSE NEXUS").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Jelajahi Offline (Lewati)").performClick()
+        composeTestRule.onNodeWithText("Jelajahi Offline (Lewati)").performScrollTo().performClick()
         composeTestRule.waitForIdle()
 
         // SCR-02 Chat List visible with bottom navigation tabs
@@ -55,10 +56,10 @@ class MuseNexusComposeUiTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("Agent & Preset").assertIsDisplayed()
 
-        // SCR-12 Settings -> SCR-09 Provider Registry -> SCR-10 Provider Editor
+        // SCR-12 Settings -> SCR-09 Provider Registry
         composeTestRule.onNodeWithText("Pengaturan").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Provider & Keystore Vault").performClick()
+        composeTestRule.onNodeWithText("Provider & Keystore Vault").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("Provider Registry").assertIsDisplayed()
     }

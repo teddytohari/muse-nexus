@@ -29,6 +29,7 @@ import id.musenexus.runtime.broadcast.BroadcastTargetSnapshot
 import id.musenexus.runtime.taskchain.ActiveTaskChainExecution
 import id.musenexus.runtime.taskchain.TaskChainPauseOutcome
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -97,6 +98,8 @@ class MultiRunHubViewModel(
         viewModelScope.launch {
             try {
                 container.broadcastRepository.deleteRun(runId)
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (ex: Exception) {
                 _uiState.update { it.copy(errorMessage = RedactionPolicy.redact(ex.message ?: "Gagal menghapus Broadcast.")) }
             }
@@ -107,6 +110,8 @@ class MultiRunHubViewModel(
         viewModelScope.launch {
             try {
                 container.taskChainRepository.deleteRun(runId)
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (ex: Exception) {
                 _uiState.update { it.copy(errorMessage = RedactionPolicy.redact(ex.message ?: "Gagal menghapus TaskChain.")) }
             }
@@ -166,10 +171,12 @@ class BroadcastViewModel(
                     if (run != null) {
                         initialPrompt = run.prompt
                         selectedIds = items.map { it.agentId }.toSet()
+                        val itemPrefix = "${run.id.value}_"
                         val targetSnapshots = items.map { item ->
                             val agent = agents.firstOrNull { it.id == item.agentId }
+                            val rawTargetId = item.id.removePrefix(itemPrefix).ifBlank { item.id }
                             BroadcastTargetSnapshot(
-                                targetId = item.id,
+                                targetId = rawTargetId,
                                 agentId = item.agentId,
                                 providerId = agent?.providerId?.value ?: "unknown",
                                 modelId = agent?.modelId?.value ?: "unknown",
@@ -208,6 +215,8 @@ class BroadcastViewModel(
                     isRunning = false,
                     canRetryPersisted = retryable
                 )
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (ex: Exception) {
                 _uiState.update {
                     it.copy(
@@ -224,13 +233,15 @@ class BroadcastViewModel(
     }
 
     fun toggleAgentSelection(agentId: AgentId) {
+        val maxAllowed = container.resourceBudgetManager.state.value.config.maxActiveBroadcastAgents
         _uiState.update { state ->
-            val next = if (agentId in state.selectedAgentIds) {
-                state.selectedAgentIds - agentId
+            if (agentId in state.selectedAgentIds) {
+                state.copy(selectedAgentIds = state.selectedAgentIds - agentId, errorMessage = null)
+            } else if (state.selectedAgentIds.size >= maxAllowed) {
+                state.copy(errorMessage = "Maksimum $maxAllowed agent per Broadcast.")
             } else {
-                state.selectedAgentIds + agentId
+                state.copy(selectedAgentIds = state.selectedAgentIds + agentId, errorMessage = null)
             }
-            state.copy(selectedAgentIds = next, errorMessage = null)
         }
     }
 
@@ -241,6 +252,7 @@ class BroadcastViewModel(
 
     fun startBroadcast() {
         val state = _uiState.value
+        if (state.isRunning) return
         val prompt = state.prompt.trim()
         if (prompt.isEmpty()) {
             _uiState.update { it.copy(errorMessage = "Prompt Broadcast wajib diisi.") }
@@ -251,6 +263,7 @@ class BroadcastViewModel(
             _uiState.update { it.copy(errorMessage = "Pilih minimal 1 Agent untuk Broadcast.") }
             return
         }
+        _uiState.update { it.copy(isRunning = true, errorMessage = null) }
 
         viewModelScope.launch {
             try {
@@ -266,6 +279,8 @@ class BroadcastViewModel(
                     )
                 )
                 observeExecution(execution)
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (ex: Exception) {
                 _uiState.update {
                     it.copy(
@@ -278,27 +293,25 @@ class BroadcastViewModel(
     }
 
     fun retryPersistedFailed() {
+        if (_uiState.value.isRunning) return
         val snapshot = _uiState.value.activeSnapshot ?: return
         val agentsById = _uiState.value.availableAgents.associateBy { it.id }
+        _uiState.update { it.copy(isRunning = true, errorMessage = null) }
         viewModelScope.launch {
             try {
                 val targets = snapshot.targets.mapNotNull { t ->
                     val agent = agentsById[t.agentId] ?: return@mapNotNull null
                     val provider = providersMap[agent.providerId.value] ?: return@mapNotNull null
                     container.ensureAdapterRegistered(provider)
-                    BroadcastTarget(
-                        targetId = t.targetId,
-                        agentId = agent.id,
-                        providerConfig = provider,
-                        modelId = agent.modelId,
-                        systemPrompt = agent.systemPrompt.takeIf { it.isNotBlank() },
-                        temperature = agent.temperature,
-                        maxOutputTokens = agent.maxOutputTokens,
-                        stream = provider.declaredCapabilities.supportsStreaming
-                    )
+                    buildSingleTarget(t.targetId, agent, provider)
                 }
                 if (targets.isEmpty()) {
-                    _uiState.update { it.copy(errorMessage = "Agent atau provider asli tidak lagi tersedia.") }
+                    _uiState.update {
+                        it.copy(
+                            isRunning = false,
+                            errorMessage = "Agent atau provider asli tidak lagi tersedia."
+                        )
+                    }
                     return@launch
                 }
                 val execution = container.broadcastExecutor.retryPersistedTargets(
@@ -309,10 +322,17 @@ class BroadcastViewModel(
                 )
                 if (execution != null) {
                     observeExecution(execution)
+                } else {
+                    _uiState.update { it.copy(isRunning = false) }
                 }
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (ex: Exception) {
                 _uiState.update {
-                    it.copy(errorMessage = RedactionPolicy.redact(ex.message ?: "Gagal mengulangi target."))
+                    it.copy(
+                        isRunning = false,
+                        errorMessage = RedactionPolicy.redact(ex.message ?: "Gagal mengulangi target.")
+                    )
                 }
             }
         }
@@ -325,17 +345,30 @@ class BroadcastViewModel(
             val provider = providersMap[agent.providerId.value]
                 ?: throw IllegalStateException("Provider '${agent.providerId.value}' untuk Agent '${agent.name}' tidak ditemukan.")
             container.ensureAdapterRegistered(provider)
-            BroadcastTarget(
-                targetId = "t_${index}_${agent.id.value}",
-                agentId = agent.id,
-                providerConfig = provider,
-                modelId = agent.modelId,
-                systemPrompt = agent.systemPrompt.takeIf { it.isNotBlank() },
-                temperature = agent.temperature,
-                maxOutputTokens = agent.maxOutputTokens,
-                stream = provider.declaredCapabilities.supportsStreaming
-            )
+            buildSingleTarget("t_${index}_${agent.id.value}", agent, provider)
         }
+    }
+
+    private fun buildSingleTarget(
+        targetId: String,
+        agent: AgentProfile,
+        provider: ProviderConfig
+    ): BroadcastTarget {
+        val effectiveCaps = container.providerAdapterRegistry.resolveModelCapabilities(
+            providerId = provider.id,
+            config = provider,
+            modelId = agent.modelId
+        )
+        return BroadcastTarget(
+            targetId = targetId,
+            agentId = agent.id,
+            providerConfig = provider,
+            modelId = agent.modelId,
+            systemPrompt = if (effectiveCaps.supportsSystemPrompt) agent.systemPrompt.takeIf { it.isNotBlank() } else null,
+            temperature = if (effectiveCaps.supportsTemperature) agent.temperature else null,
+            maxOutputTokens = agent.maxOutputTokens,
+            stream = effectiveCaps.supportsStreaming
+        )
     }
 
     private fun observeExecution(execution: ActiveBroadcastExecution) {
@@ -414,6 +447,7 @@ data class TaskChainUiState(
     val activeStepStreamingText: String = "",
     val pendingTruncation: HandoffResult.TruncationRequired? = null,
     val isPauseDeferred: Boolean = false,
+    val isStarting: Boolean = false,
     val inspectedStep: TaskChainStepState? = null,
     val statusNotice: String? = null,
     val errorMessage: String? = null
@@ -546,6 +580,7 @@ class TaskChainViewModel(
 
     fun startNewChain() {
         val state = _uiState.value
+        if (state.isStarting) return
         val name = state.chainName.trim()
         val initialInput = state.initialInput.trim()
         if (name.isEmpty() || initialInput.isEmpty()) {
@@ -579,6 +614,7 @@ class TaskChainViewModel(
             return
         }
 
+        _uiState.update { it.copy(isStarting = true, errorMessage = null) }
         viewModelScope.launch {
             try {
                 val providers = container.providerConfigRepository.observeAll().first()
@@ -593,10 +629,16 @@ class TaskChainViewModel(
                     maxHandoffChars = state.maxHandoffChars
                 )
                 val exec = container.taskChainExecutor.startRun(viewModelScope, created.runId)
+                _uiState.update { it.copy(isStarting = false) }
                 observeExecution(exec)
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (ex: Exception) {
                 _uiState.update {
-                    it.copy(errorMessage = RedactionPolicy.redact(ex.message ?: "Gagal menjalankan TaskChain."))
+                    it.copy(
+                        isStarting = false,
+                        errorMessage = RedactionPolicy.redact(ex.message ?: "Gagal menjalankan TaskChain.")
+                    )
                 }
             }
         }

@@ -55,6 +55,7 @@ import id.musenexus.app.ui.components.StatusTone
 import id.musenexus.data.export.ImportConflictStrategy
 import id.musenexus.domain.model.LocalePreference
 import id.musenexus.domain.model.ThemePreference
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -187,7 +188,7 @@ fun SettingsScreen(
                 )
                 Slider(
                     value = state.preferences.defaultMaxConcurrency.toFloat(),
-                    onValueChange = { viewModel.updateDefaultConcurrency(it.toInt()) },
+                    onValueChange = { viewModel.updateDefaultConcurrency(it.roundToInt()) },
                     valueRange = 1f..3f,
                     steps = 1
                 )
@@ -343,7 +344,7 @@ fun SettingsScreen(
                     Text("• Preset: ${preview.presetsCount}")
                     Text("• Template Chain: ${preview.templatesCount}")
                     Text(
-                        "Default aman: data yang sudah ada dipertahankan (SKIP_EXISTING).",
+                        "Default aman: data yang sudah ada dipertahankan (SKIP_EXISTING). Memilih \"Timpa\" akan menghapus tautan API key (credentialRef) dan cache model pada provider yang ditimpa.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

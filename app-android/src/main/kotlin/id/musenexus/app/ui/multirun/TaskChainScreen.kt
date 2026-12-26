@@ -176,6 +176,7 @@ fun TaskChainScreen(
                         }
                         Button(
                             onClick = viewModel::startNewChain,
+                            enabled = !state.isStarting,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(stringResource(R.string.chain_start))

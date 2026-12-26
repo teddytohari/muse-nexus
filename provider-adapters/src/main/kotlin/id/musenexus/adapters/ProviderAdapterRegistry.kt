@@ -117,6 +117,34 @@ class ProviderAdapterRegistry(
         }
     }
 
+    fun resetQualification(providerId: ProviderId) {
+        val existing = providers[providerId] ?: return
+        val updated = existing.copy(
+            qualificationStatus = CapabilityQualificationStatus.UNQUALIFIED,
+            liveVerifiedAtEpochMs = null,
+            liveVerifiedModelId = null
+        )
+        providers[providerId] = updated
+        recomputeAdapterCapabilityStatus(existing.adapter.adapterType)
+    }
+
+    fun unregister(providerId: ProviderId) {
+        val removed = providers.remove(providerId) ?: return
+        modelCatalogs.remove(providerId)
+        recomputeAdapterCapabilityStatus(removed.adapter.adapterType)
+    }
+
+    private fun recomputeAdapterCapabilityStatus(adapterType: AdapterType) {
+        val currentEntry = capabilityRegistry.get(adapterType) ?: return
+        val highestRemaining = providers.values
+            .filter { it.adapter.adapterType == adapterType }
+            .maxOfOrNull { it.qualificationStatus }
+            ?: CapabilityQualificationStatus.UNQUALIFIED
+        capabilityRegistry.registerOrReplace(
+            currentEntry.copy(qualificationStatus = highestRemaining)
+        )
+    }
+
     fun getCatalog(providerId: ProviderId): List<ModelInfo> =
         modelCatalogs[providerId]?.values?.toList().orEmpty()
 

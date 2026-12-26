@@ -31,6 +31,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -38,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import id.musenexus.app.R
+import id.musenexus.app.ui.components.ConfirmActionDialog
 import id.musenexus.app.ui.components.EmptyState
 import id.musenexus.app.ui.components.ErrorBanner
 import id.musenexus.app.ui.components.LiteMarkdownText
@@ -47,6 +51,7 @@ import id.musenexus.app.ui.components.StatusTone
 import id.musenexus.domain.model.BroadcastItemStatus
 import id.musenexus.domain.model.UsageSource
 import id.musenexus.runtime.broadcast.BroadcastTargetSnapshot
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -56,6 +61,7 @@ fun BroadcastScreen(
     onOpenAgents: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var showLargeBroadcastConfirm by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -155,7 +161,7 @@ fun BroadcastScreen(
                         )
                         Slider(
                             value = state.maxConcurrency.toFloat(),
-                            onValueChange = { viewModel.onConcurrencyChange(it.toInt()) },
+                            onValueChange = { viewModel.onConcurrencyChange(it.roundToInt()) },
                             valueRange = 1f..3f,
                             steps = 1,
                             enabled = !state.isRunning
@@ -169,7 +175,13 @@ fun BroadcastScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Button(
-                            onClick = viewModel::startBroadcast,
+                            onClick = {
+                                if (state.selectedAgentIds.size > 3) {
+                                    showLargeBroadcastConfirm = true
+                                } else {
+                                    viewModel.startBroadcast()
+                                }
+                            },
                             enabled = !state.isRunning && state.availableAgents.isNotEmpty(),
                             modifier = Modifier.weight(1f)
                         ) {
@@ -227,6 +239,19 @@ fun BroadcastScreen(
                 }
             }
         }
+    }
+
+    if (showLargeBroadcastConfirm) {
+        ConfirmActionDialog(
+            title = "Konfirmasi Broadcast Besar",
+            message = "Anda memilih ${state.selectedAgentIds.size} agent sekaligus. Setiap agent mengirim request terpisah ke provider (berpotensi menambah biaya & memori). Lanjutkan?",
+            confirmLabel = stringResource(R.string.broadcast_start),
+            onConfirm = {
+                showLargeBroadcastConfirm = false
+                viewModel.startBroadcast()
+            },
+            onDismiss = { showLargeBroadcastConfirm = false }
+        )
     }
 }
 
