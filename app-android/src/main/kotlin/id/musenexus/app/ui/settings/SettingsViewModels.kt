@@ -263,9 +263,8 @@ class SettingsViewModel(
 
     fun saveDefaultHandoffChars() {
         val parsed = _uiState.value.handoffCharsText.trim().toIntOrNull()
-        val maxAllowed = id.musenexus.runtime.common.BoundedTextAccumulator.DEFAULT_MAX_PERSISTED_CHARS
-        if (parsed == null || parsed !in 500..maxAllowed) {
-            _uiState.update { it.copy(errorMessage = "Batas handoff default harus antara 500 sampai $maxAllowed karakter.") }
+        if (parsed == null || parsed !in MIN_HANDOFF_CHARS..MAX_HANDOFF_CHARS) {
+            _uiState.update { it.copy(errorMessage = "Batas handoff default harus antara $MIN_HANDOFF_CHARS sampai $MAX_HANDOFF_CHARS karakter.") }
             return
         }
         updatePrefs(successNotice = "Batas handoff disimpan ($parsed karakter).") {
@@ -464,11 +463,18 @@ class SettingsViewModel(
                 if (successNotice != null) {
                     _uiState.update { it.copy(statusNotice = successNotice, errorMessage = null) }
                 }
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (ex: Exception) {
                 _uiState.update {
                     it.copy(errorMessage = RedactionPolicy.redact(ex.message ?: "Gagal memperbarui pengaturan."))
                 }
             }
         }
+    }
+
+    private companion object {
+        const val MIN_HANDOFF_CHARS = 500
+        const val MAX_HANDOFF_CHARS = 256_000
     }
 }
