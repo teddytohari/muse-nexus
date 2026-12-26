@@ -138,6 +138,7 @@ class BroadcastExecutorTest {
         assertEquals(BroadcastItemStatus.FAILED, t2.status)
         assertEquals(ProviderErrorCategory.RATE_LIMITED, t2.error?.category)
         assertFalse(t2.error!!.sanitizedMessage.contains(key1))
+        assertFalse(t2.error!!.sanitizedMessage.contains(key2))
         assertFalse(t2.error!!.sanitizedMessage.contains(key3))
         assertEquals(BroadcastItemStatus.SUCCEEDED, t3.status)
         assertEquals("Jawaban 3", t3.outputText)
@@ -327,5 +328,80 @@ class BroadcastExecutorTest {
         assertEquals(2, t2Calls.get())
         assertEquals(BroadcastRunStatus.COMPLETED, handle.state.value.status)
         assertEquals("Pulih", handle.state.value.targets.first { it.targetId == "t2" }.outputText)
+
+        // cancelAll on an already-COMPLETED broadcast MUST NOT overwrite status to CANCELED
+        handle.cancelAll()
+        assertEquals(BroadcastRunStatus.COMPLETED, handle.state.value.status)
+        assertEquals(BroadcastRunStatus.COMPLETED, bcRepo.getRun(handle.broadcastRunId)?.status)
+    }
+
+    @Test
+    fun immediateCancelBeforeDispatchAndCustomPersistedIdsWorkCleanly() = runBlocking {
+        val vault = FakeSecretVault()
+        vault.put(CredentialRef("alias_p1"), key1.toCharArray())
+        vault.put(CredentialRef("alias_p2"), key2.toCharArray())
+        val cfg1 = testProviderConfig(id = "p1", credentialRef = "alias_p1")
+        val cfg2 = testProviderConfig(id = "p2", credentialRef = "alias_p2")
+
+        val calls = AtomicInteger(0)
+        val adapter = ScriptedProviderAdapter { _, _, req ->
+            calls.incrementAndGet()
+            flow {
+                emit(StreamEvent.TextDelta("ok-${req.modelId.value}"))
+                emit(StreamEvent.Completed(FinishReason.STOP, TokenUsage.unavailable()))
+            }
+        }
+        val execRepo = InMemoryExecutionRunRepository()
+        val bcRepo = InMemoryBroadcastRepository(execRepo)
+        val budget = ResourceBudgetManager(initialPressure = MemoryPressureLevel.RUNNING_LOW)
+        val executor = BroadcastExecutor(
+            providerClient = buildVaultClient(vault, cfg1 to adapter, cfg2 to adapter),
+            resourceBudgetManager = budget,
+            broadcastRepository = bcRepo,
+            executionRunRepository = execRepo,
+            clock = FakeRuntimeClock(),
+            idGenerator = SequentialIdGenerator()
+        )
+
+        // 1. Pre-dispatch cancelTarget on lazy jobs must not hang awaitCompletion
+        val h1 = executor.start(
+            this,
+            BroadcastRequest(
+                broadcastRunId = BroadcastRunId("bc_pre_cancel"),
+                prompt = "Pre cancel",
+                targets = listOf(
+                    BroadcastTarget("t1", AgentId("a1"), cfg1, ModelId("m1")),
+                    BroadcastTarget("t2", AgentId("a2"), cfg2, ModelId("m2"))
+                )
+            )
+        )
+        h1.cancelTarget("t2")
+        h1.awaitCompletion()
+        assertEquals(BroadcastItemStatus.CANCELED, h1.state.value.targets.first { it.targetId == "t2" }.status)
+        assertEquals(BroadcastItemStatus.SUCCEEDED, h1.state.value.targets.first { it.targetId == "t1" }.status)
+        assertEquals(0, budget.state.value.activeRunsCount)
+
+        // 2. Persisted custom item IDs (non-prefixed) preserve IDs and completedAtEpochMs cleanly
+        val customRunId = BroadcastRunId("bc_custom_ids")
+        bcRepo.saveRunWithItems(
+            id.musenexus.domain.model.BroadcastRun(customRunId, "Custom IDs", BroadcastRunStatus.INTERRUPTED, 2, createdAtEpochMs = 1_000L, completedAtEpochMs = 1_500L),
+            listOf(
+                id.musenexus.domain.model.BroadcastItem("bi_custom_0", customRunId, AgentId("a1"), null, BroadcastItemStatus.SUCCEEDED, "Sudah jadi", sortOrder = 0),
+                id.musenexus.domain.model.BroadcastItem("bi_custom_1", customRunId, AgentId("a2"), null, BroadcastItemStatus.INTERRUPTED, "", sortOrder = 1)
+            )
+        )
+        val callsBefore = calls.get()
+        val resumed = executor.retryPersistedTargets(
+            this,
+            customRunId,
+            listOf(
+                BroadcastTarget("t1", AgentId("a1"), cfg1, ModelId("m1")),
+                BroadcastTarget("t2", AgentId("a2"), cfg2, ModelId("m2"))
+            )
+        )!!
+        resumed.awaitCompletion()
+        assertEquals(BroadcastRunStatus.COMPLETED, resumed.state.value.status)
+        assertEquals(callsBefore + 1, calls.get()) // Only bi_custom_1 ran; SUCCEEDED bi_custom_0 skipped
+        assertEquals(listOf("bi_custom_0", "bi_custom_1"), bcRepo.getItems(customRunId).map { it.id })
     }
 }

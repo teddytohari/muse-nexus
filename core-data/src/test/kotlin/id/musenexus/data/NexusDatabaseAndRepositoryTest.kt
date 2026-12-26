@@ -458,6 +458,55 @@ class NexusDatabaseAndRepositoryTest {
     }
 
     @Test
+    fun recoveryClampsBackwardsClockSkewWithoutViolatingDomainInvariants() = runTest {
+        val (provider, agent) = seedProviderAndAgent(providerId = "skew_p", agentId = "skew_a")
+        val skewExecRunning = ExecutionRun(
+            id = ExecutionRunId("exec_skew_r"),
+            kind = ExecutionKind.CHAT,
+            providerId = provider.id,
+            modelId = ModelId("gpt-test"),
+            idempotencyKey = IdempotencyKey("idem_skew_r"),
+            status = ExecutionRunStatus.STREAMING,
+            startedAtEpochMs = 5_000L
+        )
+        val skewExecQueued = ExecutionRun(
+            id = ExecutionRunId("exec_skew_q"),
+            kind = ExecutionKind.CHAT,
+            providerId = provider.id,
+            modelId = ModelId("gpt-test"),
+            idempotencyKey = IdempotencyKey("idem_skew_q"),
+            status = ExecutionRunStatus.QUEUED,
+            startedAtEpochMs = 5_200L
+        )
+        executionRepo.upsertRun(skewExecRunning)
+        executionRepo.upsertRun(skewExecQueued)
+
+        val skewBc = BroadcastRun(
+            id = BroadcastRunId("bc_skew"),
+            prompt = "Clock skew",
+            status = BroadcastRunStatus.RUNNING,
+            maxConcurrency = 2,
+            createdAtEpochMs = 6_000L
+        )
+        broadcastRepo.saveRunWithItems(
+            skewBc,
+            listOf(BroadcastItem("bi_skew", skewBc.id, agent.id, skewExecRunning.id, BroadcastItemStatus.STREAMING, "", null, 0))
+        )
+
+        // Simulate backwards reboot clock earlier than createdAt/startedAt
+        assertEquals(1, executionRepo.markInFlightRunsInterrupted(1_000L))
+        assertEquals(1, executionRepo.markQueuedRunsCanceled(1_000L))
+        assertEquals(1, broadcastRepo.markInFlightBroadcastsInterrupted(1_000L))
+
+        val readExecRunning = executionRepo.getById(skewExecRunning.id)!!
+        val readExecQueued = executionRepo.getById(skewExecQueued.id)!!
+        val readBc = broadcastRepo.getRun(skewBc.id)!!
+        assertEquals(5_000L, readExecRunning.endedAtEpochMs)
+        assertEquals(5_200L, readExecQueued.endedAtEpochMs)
+        assertEquals(6_000L, readBc.completedAtEpochMs)
+    }
+
+    @Test
     fun databaseVersionIsExplicitAndHasNoDestructiveFallbackMigrationRegistry() {
         assertEquals(1, NexusDatabase.SCHEMA_VERSION)
         assertEquals(0, NexusMigrations.ALL_MIGRATIONS.size)

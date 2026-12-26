@@ -149,9 +149,9 @@ class ChatExecutionEngineTest {
                             NormalizedProviderError(
                                 category = ProviderErrorCategory.SERVER_ERROR,
                                 httpStatus = 500,
-                                sanitizedMessage = "Transient 500",
+                                sanitizedMessage = "Transient 500 $dummyKey",
                                 retryable = true,
-                                recoveryHint = "Retry"
+                                recoveryHint = "Retry with valid config"
                             )
                         )
                     )
@@ -187,7 +187,9 @@ class ChatExecutionEngineTest {
         ).toList()
 
         assertEquals(2, attempts.get())
-        assertTrue(retryEvents.any { it is ChatRuntimeEvent.Retrying && it.nextAttempt == 2 })
+        val retryingEvent = retryEvents.filterIsInstance<ChatRuntimeEvent.Retrying>().single()
+        assertEquals(2, retryingEvent.nextAttempt)
+        assertFalse(retryingEvent.error.sanitizedMessage.contains(dummyKey))
         assertTrue(retryEvents.last() is ChatRuntimeEvent.Completed)
         assertEquals(ExecutionRunStatus.SUCCEEDED, execRepo.getById(ExecutionRunId("run_retry_ok"))?.status)
 
@@ -386,5 +388,57 @@ class ChatExecutionEngineTest {
         assertEquals("Parsial ", assistantMsg.content)
         // Verify prompt itself wasn't logged into execution events
         assertTrue(execRepo.allEventsSnapshot().none { it.detailSanitized.contains("Hitung") })
+    }
+
+    @Test
+    fun immediateCancelAfterStartTransitionsCleanlyToCanceled() = runBlocking {
+        val vault = FakeSecretVault()
+        vault.put(CredentialRef("alias_prov-1"), dummyKey.toCharArray())
+        val cfg = testProviderConfig()
+        val adapter = ScriptedProviderAdapter { _, _, _ ->
+            channelFlow {
+                delay(10_000L)
+                send(StreamEvent.Completed(FinishReason.STOP, TokenUsage.unavailable()))
+            }
+        }
+        val execRepo = InMemoryExecutionRunRepository()
+        val convRepo = InMemoryConversationRepository()
+        val convId = ConversationId("conv_imm_cancel")
+        convRepo.upsertConversation(Conversation(convId, "Imm Cancel", AgentId("a1"), 1000L, 1000L))
+
+        val budget = ResourceBudgetManager()
+        val engine = ChatExecutionEngine(
+            providerClient = buildVaultClient(vault, cfg to adapter),
+            resourceBudgetManager = budget,
+            executionRunRepository = execRepo,
+            conversationRepository = convRepo,
+            clock = FakeRuntimeClock()
+        )
+        val handle = engine.start(
+            this,
+            ChatExecutionRequest(
+                executionRunId = ExecutionRunId("run_imm_cancel"),
+                idempotencyKey = IdempotencyKey("idem_imm_cancel"),
+                providerConfig = cfg,
+                generationRequest = GenerationRequest(
+                    idempotencyKey = IdempotencyKey("idem_imm_cancel"),
+                    modelId = ModelId("gpt-test"),
+                    messages = listOf(ChatMessage(MessageRole.USER, "Batal"))
+                ),
+                conversationId = convId,
+                userMessageId = MessageId("u_ic"),
+                assistantMessageId = MessageId("a_ic"),
+                userPromptToPersist = "Batal"
+            )
+        )
+        handle.cancel()
+        handle.awaitCompletion()
+
+        assertEquals(ChatLifecycleState.CANCELLED, handle.state.value.lifecycleState)
+        assertEquals(0, budget.state.value.activeRunsCount)
+        val persistedRun = execRepo.getById(ExecutionRunId("run_imm_cancel"))
+        if (persistedRun != null) {
+            assertEquals(ExecutionRunStatus.CANCELED, persistedRun.status)
+        }
     }
 }

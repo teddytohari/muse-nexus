@@ -101,7 +101,7 @@ interface BroadcastDao {
     suspend fun markInFlightItemsInterrupted(): Int
 
     @Query(
-        "UPDATE broadcast_runs SET status = 'INTERRUPTED', completedAtEpochMs = :completedAtEpochMs " +
+        "UPDATE broadcast_runs SET status = 'INTERRUPTED', completedAtEpochMs = MAX(:completedAtEpochMs, createdAtEpochMs) " +
             "WHERE status IN ('PENDING', 'RUNNING')"
     )
     suspend fun markInFlightRunsInterrupted(completedAtEpochMs: Long): Int
@@ -208,13 +208,13 @@ interface ExecutionRunDao {
     suspend fun insertEvent(event: ExecutionEventEntity)
 
     @Query(
-        "UPDATE execution_runs SET status = 'INTERRUPTED', endedAtEpochMs = :endedAtEpochMs " +
+        "UPDATE execution_runs SET status = 'INTERRUPTED', endedAtEpochMs = MAX(:endedAtEpochMs, startedAtEpochMs) " +
             "WHERE status IN ('RUNNING', 'STREAMING')"
     )
     suspend fun markInFlightRunsInterrupted(endedAtEpochMs: Long): Int
 
     @Query(
-        "UPDATE execution_runs SET status = 'CANCELED', endedAtEpochMs = :endedAtEpochMs " +
+        "UPDATE execution_runs SET status = 'CANCELED', endedAtEpochMs = MAX(:endedAtEpochMs, startedAtEpochMs) " +
             "WHERE status = 'QUEUED'"
     )
     suspend fun markQueuedRunsCanceled(endedAtEpochMs: Long): Int

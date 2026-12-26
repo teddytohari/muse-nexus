@@ -176,7 +176,10 @@ internal class InMemoryExecutionRunRepository : ExecutionRunRepository {
         var count = 0
         for ((id, run) in runs.entries.toList()) {
             if (run.status == ExecutionRunStatus.RUNNING || run.status == ExecutionRunStatus.STREAMING) {
-                runs[id] = run.copy(status = ExecutionRunStatus.INTERRUPTED, endedAtEpochMs = endedAtEpochMs)
+                runs[id] = run.copy(
+                    status = ExecutionRunStatus.INTERRUPTED,
+                    endedAtEpochMs = maxOf(endedAtEpochMs, run.startedAtEpochMs)
+                )
                 count++
             }
         }
@@ -188,7 +191,10 @@ internal class InMemoryExecutionRunRepository : ExecutionRunRepository {
         var count = 0
         for ((id, run) in runs.entries.toList()) {
             if (run.status == ExecutionRunStatus.QUEUED) {
-                runs[id] = run.copy(status = ExecutionRunStatus.CANCELED, endedAtEpochMs = endedAtEpochMs)
+                runs[id] = run.copy(
+                    status = ExecutionRunStatus.CANCELED,
+                    endedAtEpochMs = maxOf(endedAtEpochMs, run.startedAtEpochMs)
+                )
                 count++
             }
         }

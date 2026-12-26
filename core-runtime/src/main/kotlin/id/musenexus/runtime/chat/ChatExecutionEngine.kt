@@ -206,6 +206,14 @@ class ChatExecutionEngine(
                 reasoningAccum.clear()
             }
         }
+        job.invokeOnCompletion { cause ->
+            if (cause is CancellationException) {
+                val cur = stateFlow.value.lifecycleState
+                if (cur != ChatLifecycleState.COMPLETED && cur != ChatLifecycleState.FAILED) {
+                    stateFlow.value = stateFlow.value.copy(lifecycleState = ChatLifecycleState.CANCELLED)
+                }
+            }
+        }
 
         return object : ActiveChatExecution {
             override val executionRunId: ExecutionRunId = request.executionRunId
@@ -231,24 +239,16 @@ class ChatExecutionEngine(
         val assistantMsgId = request.assistantMessageId
         val convId = request.conversationId
 
-        if (convId != null && conversationRepository != null) {
-            val userMsgId = request.userMessageId
-            val userPrompt = request.userPromptToPersist
-            if (userMsgId != null && !userPrompt.isNullOrBlank()) {
-                conversationRepository.appendMessage(
-                    message = ConversationMessage(
-                        id = userMsgId,
-                        conversationId = convId,
-                        role = MessageRole.USER,
-                        content = userPrompt,
-                        status = MessageStatus.LOCAL_USER,
-                        executionRunId = null,
-                        createdAtEpochMs = startedAtMs
-                    ),
-                    conversationUpdatedAtEpochMs = startedAtMs
-                )
-            }
-        }
+        var permit: SlotPermit? = null
+        val persistedText = BoundedTextAccumulator(maxPersistedOutputChars)
+        val deltaBatch = StringBuilder()
+        var lastFlushNs = System.nanoTime()
+        var hasReceivedOutput = false
+        var flushedFirstTextChunk = false
+        var hasRunPersisted = false
+        var hasAssistantMsgPersisted = false
+        var terminalPersisted = false
+        var latestUsage: TokenUsage = TokenUsage.unavailable()
 
         var currentRun = ExecutionRun(
             id = runId,
@@ -260,41 +260,6 @@ class ChatExecutionEngine(
             usage = TokenUsage.unavailable(),
             startedAtEpochMs = startedAtMs
         )
-        executionRunRepository?.upsertRun(currentRun)
-        executionRunRepository?.appendEvent(
-            ExecutionEventRecord(
-                executionRunId = runId,
-                eventType = "QUEUED",
-                detailSanitized = "model=${request.generationRequest.modelId.value}",
-                timestampEpochMs = startedAtMs
-            )
-        )
-
-        if (convId != null && assistantMsgId != null && conversationRepository != null) {
-            conversationRepository.appendMessage(
-                message = ConversationMessage(
-                    id = assistantMsgId,
-                    conversationId = convId,
-                    role = MessageRole.ASSISTANT,
-                    content = "",
-                    status = MessageStatus.PENDING,
-                    executionRunId = runId,
-                    createdAtEpochMs = startedAtMs
-                ),
-                conversationUpdatedAtEpochMs = startedAtMs
-            )
-        }
-
-        emit(ChatRuntimeEvent.Queued(runId))
-
-        var permit: SlotPermit? = null
-        val persistedText = BoundedTextAccumulator(maxPersistedOutputChars)
-        val deltaBatch = StringBuilder()
-        var lastFlushNs = System.nanoTime()
-        var hasReceivedOutput = false
-        var flushedFirstTextChunk = false
-        var terminalPersisted = false
-        var latestUsage: TokenUsage = TokenUsage.unavailable()
 
         suspend fun flushDeltaBatch(force: Boolean) {
             if (deltaBatch.isEmpty()) return
@@ -324,6 +289,54 @@ class ChatExecutionEngine(
         }
 
         try {
+            if (convId != null && conversationRepository != null) {
+                val userMsgId = request.userMessageId
+                val userPrompt = request.userPromptToPersist
+                if (userMsgId != null && !userPrompt.isNullOrBlank()) {
+                    conversationRepository.appendMessage(
+                        message = ConversationMessage(
+                            id = userMsgId,
+                            conversationId = convId,
+                            role = MessageRole.USER,
+                            content = userPrompt,
+                            status = MessageStatus.LOCAL_USER,
+                            executionRunId = null,
+                            createdAtEpochMs = startedAtMs
+                        ),
+                        conversationUpdatedAtEpochMs = startedAtMs
+                    )
+                }
+            }
+
+            executionRunRepository?.upsertRun(currentRun)
+            hasRunPersisted = true
+            executionRunRepository?.appendEvent(
+                ExecutionEventRecord(
+                    executionRunId = runId,
+                    eventType = "QUEUED",
+                    detailSanitized = "model=${request.generationRequest.modelId.value}",
+                    timestampEpochMs = startedAtMs
+                )
+            )
+
+            if (convId != null && assistantMsgId != null && conversationRepository != null) {
+                conversationRepository.appendMessage(
+                    message = ConversationMessage(
+                        id = assistantMsgId,
+                        conversationId = convId,
+                        role = MessageRole.ASSISTANT,
+                        content = "",
+                        status = MessageStatus.PENDING,
+                        executionRunId = runId,
+                        createdAtEpochMs = startedAtMs
+                    ),
+                    conversationUpdatedAtEpochMs = startedAtMs
+                )
+                hasAssistantMsgPersisted = true
+            }
+
+            emit(ChatRuntimeEvent.Queued(runId))
+
             permit = try {
                 resourceBudgetManager.acquire()
             } catch (ex: ResourceQueueFullException) {
@@ -335,36 +348,40 @@ class ChatExecutionEngine(
                     retryable = true,
                     recoveryHint = "Tunggu hingga eksekusi aktif selesai sebelum mengirim ulang."
                 )
-                currentRun = currentRun.copy(
-                    status = ExecutionRunStatus.FAILED,
-                    latencyMs = (now - startedAtMs).coerceAtLeast(0L),
-                    error = error,
-                    endedAtEpochMs = now
-                )
-                executionRunRepository?.upsertRun(currentRun)
-                executionRunRepository?.appendEvent(
-                    ExecutionEventRecord(
-                        executionRunId = runId,
-                        eventType = "FAILED",
-                        detailSanitized = "category=${error.category} code=${error.providerErrorCode}",
-                        timestampEpochMs = now
+                withContext(NonCancellable) {
+                    currentRun = currentRun.copy(status = ExecutionRunStatus.RUNNING)
+                    executionRunRepository?.upsertRun(currentRun)
+                    currentRun = currentRun.copy(
+                        status = ExecutionRunStatus.FAILED,
+                        latencyMs = (now - startedAtMs).coerceAtLeast(0L),
+                        error = error,
+                        endedAtEpochMs = now
                     )
-                )
-                if (convId != null && assistantMsgId != null && conversationRepository != null) {
-                    conversationRepository.appendMessage(
-                        message = ConversationMessage(
-                            id = assistantMsgId,
-                            conversationId = convId,
-                            role = MessageRole.ASSISTANT,
-                            content = "",
-                            status = MessageStatus.FAILED,
+                    executionRunRepository?.upsertRun(currentRun)
+                    executionRunRepository?.appendEvent(
+                        ExecutionEventRecord(
                             executionRunId = runId,
-                            createdAtEpochMs = startedAtMs
-                        ),
-                        conversationUpdatedAtEpochMs = now
+                            eventType = "FAILED",
+                            detailSanitized = "category=${error.category} code=${error.providerErrorCode}",
+                            timestampEpochMs = now
+                        )
                     )
+                    if (convId != null && assistantMsgId != null && conversationRepository != null) {
+                        conversationRepository.appendMessage(
+                            message = ConversationMessage(
+                                id = assistantMsgId,
+                                conversationId = convId,
+                                role = MessageRole.ASSISTANT,
+                                content = "",
+                                status = MessageStatus.FAILED,
+                                executionRunId = runId,
+                                createdAtEpochMs = startedAtMs
+                            ),
+                            conversationUpdatedAtEpochMs = now
+                        )
+                    }
+                    terminalPersisted = true
                 }
-                terminalPersisted = true
                 emit(ChatRuntimeEvent.Failed(runId, error, currentRun.latencyMs ?: 0L))
                 return@flow
             }
@@ -430,66 +447,21 @@ class ChatExecutionEngine(
                                 val completedAt = maxOf(clock.nowEpochMs(), startedAtMs)
                                 val latencyMs = (completedAt - startedAtMs).coerceAtLeast(0L)
                                 latestUsage = streamEvent.usage
-                                currentRun = currentRun.copy(
-                                    status = ExecutionRunStatus.SUCCEEDED,
-                                    latencyMs = latencyMs,
-                                    usage = streamEvent.usage,
-                                    error = null,
-                                    endedAtEpochMs = completedAt
-                                )
-                                executionRunRepository?.upsertRun(currentRun)
-                                executionRunRepository?.appendEvent(
-                                    ExecutionEventRecord(
-                                        executionRunId = runId,
-                                        eventType = "SUCCEEDED",
-                                        detailSanitized = "finishReason=${streamEvent.finishReason} usage=${streamEvent.usage.source}",
-                                        timestampEpochMs = completedAt
-                                    )
-                                )
-                                if (convId != null && assistantMsgId != null && conversationRepository != null) {
-                                    conversationRepository.appendMessage(
-                                        message = ConversationMessage(
-                                            id = assistantMsgId,
-                                            conversationId = convId,
-                                            role = MessageRole.ASSISTANT,
-                                            content = persistedText.snapshot(),
-                                            status = MessageStatus.COMPLETE,
-                                            executionRunId = runId,
-                                            createdAtEpochMs = startedAtMs
-                                        ),
-                                        conversationUpdatedAtEpochMs = completedAt
-                                    )
-                                }
-                                terminalPersisted = true
-                                attemptFinished = true
-                                emit(ChatRuntimeEvent.Completed(runId, streamEvent.finishReason, streamEvent.usage, latencyMs))
-                            }
-                            is StreamEvent.Failed -> {
-                                flushDeltaBatch(force = true)
-                                val err = streamEvent.error
-                                if (request.retryPolicy.shouldRetry(err, attempt, hasReceivedOutput)) {
-                                    attemptFailedToRetry = err
-                                } else {
-                                    val failedAt = maxOf(clock.nowEpochMs(), startedAtMs)
-                                    val latencyMs = (failedAt - startedAtMs).coerceAtLeast(0L)
-                                    val safeError = err.copy(
-                                        sanitizedMessage = RedactionPolicy.redact(err.sanitizedMessage),
-                                        recoveryHint = RedactionPolicy.redact(err.recoveryHint)
-                                    )
+                                withContext(NonCancellable) {
                                     currentRun = currentRun.copy(
-                                        status = ExecutionRunStatus.FAILED,
+                                        status = ExecutionRunStatus.SUCCEEDED,
                                         latencyMs = latencyMs,
-                                        usage = latestUsage,
-                                        error = safeError,
-                                        endedAtEpochMs = failedAt
+                                        usage = streamEvent.usage,
+                                        error = null,
+                                        endedAtEpochMs = completedAt
                                     )
                                     executionRunRepository?.upsertRun(currentRun)
                                     executionRunRepository?.appendEvent(
                                         ExecutionEventRecord(
                                             executionRunId = runId,
-                                            eventType = "FAILED",
-                                            detailSanitized = "category=${safeError.category} status=${safeError.httpStatus} msg=${safeError.sanitizedMessage}",
-                                            timestampEpochMs = failedAt
+                                            eventType = "SUCCEEDED",
+                                            detailSanitized = "finishReason=${streamEvent.finishReason} usage=${streamEvent.usage.source}",
+                                            timestampEpochMs = completedAt
                                         )
                                     )
                                     if (convId != null && assistantMsgId != null && conversationRepository != null) {
@@ -499,14 +471,63 @@ class ChatExecutionEngine(
                                                 conversationId = convId,
                                                 role = MessageRole.ASSISTANT,
                                                 content = persistedText.snapshot(),
-                                                status = MessageStatus.FAILED,
+                                                status = MessageStatus.COMPLETE,
                                                 executionRunId = runId,
                                                 createdAtEpochMs = startedAtMs
                                             ),
-                                            conversationUpdatedAtEpochMs = failedAt
+                                            conversationUpdatedAtEpochMs = completedAt
                                         )
                                     }
                                     terminalPersisted = true
+                                }
+                                attemptFinished = true
+                                emit(ChatRuntimeEvent.Completed(runId, streamEvent.finishReason, streamEvent.usage, latencyMs))
+                            }
+                            is StreamEvent.Failed -> {
+                                flushDeltaBatch(force = true)
+                                val err = streamEvent.error
+                                val safeError = err.copy(
+                                    sanitizedMessage = RedactionPolicy.redact(err.sanitizedMessage),
+                                    recoveryHint = RedactionPolicy.redact(err.recoveryHint)
+                                )
+                                if (request.retryPolicy.shouldRetry(safeError, attempt, hasReceivedOutput)) {
+                                    attemptFailedToRetry = safeError
+                                } else {
+                                    val failedAt = maxOf(clock.nowEpochMs(), startedAtMs)
+                                    val latencyMs = (failedAt - startedAtMs).coerceAtLeast(0L)
+                                    withContext(NonCancellable) {
+                                        currentRun = currentRun.copy(
+                                            status = ExecutionRunStatus.FAILED,
+                                            latencyMs = latencyMs,
+                                            usage = latestUsage,
+                                            error = safeError,
+                                            endedAtEpochMs = failedAt
+                                        )
+                                        executionRunRepository?.upsertRun(currentRun)
+                                        executionRunRepository?.appendEvent(
+                                            ExecutionEventRecord(
+                                                executionRunId = runId,
+                                                eventType = "FAILED",
+                                                detailSanitized = "category=${safeError.category} status=${safeError.httpStatus} msg=${safeError.sanitizedMessage}",
+                                                timestampEpochMs = failedAt
+                                            )
+                                        )
+                                        if (convId != null && assistantMsgId != null && conversationRepository != null) {
+                                            conversationRepository.appendMessage(
+                                                message = ConversationMessage(
+                                                    id = assistantMsgId,
+                                                    conversationId = convId,
+                                                    role = MessageRole.ASSISTANT,
+                                                    content = persistedText.snapshot(),
+                                                    status = MessageStatus.FAILED,
+                                                    executionRunId = runId,
+                                                    createdAtEpochMs = startedAtMs
+                                                ),
+                                                conversationUpdatedAtEpochMs = failedAt
+                                            )
+                                        }
+                                        terminalPersisted = true
+                                    }
                                     attemptFinished = true
                                     emit(ChatRuntimeEvent.Failed(runId, safeError, latencyMs))
                                 }
@@ -544,29 +565,39 @@ class ChatExecutionEngine(
                     retryable = false,
                     recoveryHint = "Coba ulang permintaan."
                 )
-                currentRun = currentRun.copy(
-                    status = ExecutionRunStatus.FAILED,
-                    latencyMs = latencyMs,
-                    usage = latestUsage,
-                    error = error,
-                    endedAtEpochMs = endedAt
-                )
-                executionRunRepository?.upsertRun(currentRun)
-                if (convId != null && assistantMsgId != null && conversationRepository != null) {
-                    conversationRepository.appendMessage(
-                        message = ConversationMessage(
-                            id = assistantMsgId,
-                            conversationId = convId,
-                            role = MessageRole.ASSISTANT,
-                            content = persistedText.snapshot(),
-                            status = MessageStatus.FAILED,
-                            executionRunId = runId,
-                            createdAtEpochMs = startedAtMs
-                        ),
-                        conversationUpdatedAtEpochMs = endedAt
+                withContext(NonCancellable) {
+                    currentRun = currentRun.copy(
+                        status = ExecutionRunStatus.FAILED,
+                        latencyMs = latencyMs,
+                        usage = latestUsage,
+                        error = error,
+                        endedAtEpochMs = endedAt
                     )
+                    executionRunRepository?.upsertRun(currentRun)
+                    executionRunRepository?.appendEvent(
+                        ExecutionEventRecord(
+                            executionRunId = runId,
+                            eventType = "FAILED",
+                            detailSanitized = "category=${error.category} code=${error.providerErrorCode}",
+                            timestampEpochMs = endedAt
+                        )
+                    )
+                    if (convId != null && assistantMsgId != null && conversationRepository != null) {
+                        conversationRepository.appendMessage(
+                            message = ConversationMessage(
+                                id = assistantMsgId,
+                                conversationId = convId,
+                                role = MessageRole.ASSISTANT,
+                                content = persistedText.snapshot(),
+                                status = MessageStatus.FAILED,
+                                executionRunId = runId,
+                                createdAtEpochMs = startedAtMs
+                            ),
+                            conversationUpdatedAtEpochMs = endedAt
+                        )
+                    }
+                    terminalPersisted = true
                 }
-                terminalPersisted = true
                 emit(ChatRuntimeEvent.Failed(runId, error, latencyMs))
                 break
             }
@@ -576,22 +607,24 @@ class ChatExecutionEngine(
                     deltaBatch.setLength(0)
                     val canceledAt = maxOf(clock.nowEpochMs(), startedAtMs)
                     val latencyMs = (canceledAt - startedAtMs).coerceAtLeast(0L)
-                    currentRun = currentRun.copy(
-                        status = ExecutionRunStatus.CANCELED,
-                        latencyMs = latencyMs,
-                        usage = latestUsage,
-                        endedAtEpochMs = canceledAt
-                    )
-                    executionRunRepository?.upsertRun(currentRun)
-                    executionRunRepository?.appendEvent(
-                        ExecutionEventRecord(
-                            executionRunId = runId,
-                            eventType = "CANCELED",
-                            detailSanitized = "chars=${persistedText.length}",
-                            timestampEpochMs = canceledAt
+                    if (hasRunPersisted) {
+                        currentRun = currentRun.copy(
+                            status = ExecutionRunStatus.CANCELED,
+                            latencyMs = latencyMs,
+                            usage = latestUsage,
+                            endedAtEpochMs = canceledAt
                         )
-                    )
-                    if (convId != null && assistantMsgId != null && conversationRepository != null) {
+                        executionRunRepository?.upsertRun(currentRun)
+                        executionRunRepository?.appendEvent(
+                            ExecutionEventRecord(
+                                executionRunId = runId,
+                                eventType = "CANCELED",
+                                detailSanitized = "chars=${persistedText.length}",
+                                timestampEpochMs = canceledAt
+                            )
+                        )
+                    }
+                    if (hasAssistantMsgPersisted && convId != null && assistantMsgId != null && conversationRepository != null) {
                         conversationRepository.appendMessage(
                             message = ConversationMessage(
                                 id = assistantMsgId,

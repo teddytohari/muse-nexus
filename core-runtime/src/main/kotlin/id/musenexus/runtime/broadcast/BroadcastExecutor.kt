@@ -19,8 +19,10 @@ import id.musenexus.domain.provider.ProviderConfig
 import id.musenexus.domain.provider.ProviderErrorCategory
 import id.musenexus.domain.provider.StreamEvent
 import id.musenexus.domain.repository.BroadcastRepository
+import id.musenexus.domain.repository.ExecutionEventRecord
 import id.musenexus.domain.repository.ExecutionRunRepository
 import id.musenexus.domain.resource.ResourceBudgetConfig
+import id.musenexus.domain.security.RedactionPolicy
 import id.musenexus.adapters.VaultBackedProviderClient
 import id.musenexus.runtime.common.BoundedTextAccumulator
 import id.musenexus.runtime.common.IdGenerator
@@ -39,6 +41,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -94,7 +97,8 @@ data class BroadcastTargetSnapshot(
     val reasoningText: String = "",
     val usage: TokenUsage = TokenUsage.unavailable(),
     val error: NormalizedProviderError? = null,
-    val persistedErrorCode: String? = null
+    val persistedErrorCode: String? = null,
+    val persistedItemId: String? = null
 )
 
 data class BroadcastSnapshot(
@@ -134,6 +138,8 @@ class BroadcastExecutor(
     private val idGenerator: IdGenerator = UuidIdGenerator,
     private val maxPersistedOutputPerTargetChars: Int = BoundedTextAccumulator.DEFAULT_MAX_PERSISTED_CHARS
 ) {
+    private val registryMutex = Mutex()
+    private val activeSessions = mutableMapOf<BroadcastRunId, BroadcastSession>()
 
     suspend fun start(scope: CoroutineScope, request: BroadcastRequest): ActiveBroadcastExecution {
         val maxTargetsAllowed = resourceBudgetManager.state.value.config.maxActiveBroadcastAgents
@@ -141,34 +147,42 @@ class BroadcastExecutor(
             "Broadcast targets (${request.targets.size}) exceeds maxActiveBroadcastAgents ($maxTargetsAllowed)"
         }
 
-        val createdAt = clock.nowEpochMs()
-        val initialTargetSnapshots = request.targets.mapIndexed { index, target ->
-            BroadcastTargetSnapshot(
-                targetId = target.targetId,
-                agentId = target.agentId,
-                providerId = target.providerConfig.id.value,
-                modelId = target.modelId.value,
-                sortOrder = index,
-                status = BroadcastItemStatus.QUEUED
-            )
-        }
-        val initialDomainItems = initialTargetSnapshots.map { it.toDomainItem(request.broadcastRunId) }
-        val initialRun = BroadcastRun(
-            id = request.broadcastRunId,
-            prompt = request.prompt,
-            status = BroadcastRunStatus.RUNNING,
-            maxConcurrency = request.maxConcurrency,
-            createdAtEpochMs = createdAt,
-            completedAtEpochMs = null
-        )
-        broadcastRepository?.saveRunWithItems(initialRun, initialDomainItems)
+        val session = registryMutex.withLock {
+            val existing = activeSessions[request.broadcastRunId]
+            if (existing != null && existing.hasActiveJobs()) {
+                throw IllegalStateException("Broadcast '${request.broadcastRunId.value}' sudah aktif berjalan.")
+            }
 
-        val session = BroadcastSession(
-            parentScope = scope,
-            request = request,
-            createdAt = createdAt,
-            initialSnapshots = initialTargetSnapshots
-        )
+            val createdAt = clock.nowEpochMs()
+            val initialTargetSnapshots = request.targets.mapIndexed { index, target ->
+                BroadcastTargetSnapshot(
+                    targetId = target.targetId,
+                    agentId = target.agentId,
+                    providerId = target.providerConfig.id.value,
+                    modelId = target.modelId.value,
+                    sortOrder = index,
+                    status = BroadcastItemStatus.QUEUED
+                )
+            }
+            val initialDomainItems = initialTargetSnapshots.map { it.toDomainItem(request.broadcastRunId) }
+            val initialRun = BroadcastRun(
+                id = request.broadcastRunId,
+                prompt = request.prompt,
+                status = BroadcastRunStatus.RUNNING,
+                maxConcurrency = request.maxConcurrency,
+                createdAtEpochMs = createdAt,
+                completedAtEpochMs = null
+            )
+            broadcastRepository?.saveRunWithItems(initialRun, initialDomainItems)
+
+            BroadcastSession(
+                parentScope = scope,
+                request = request,
+                createdAt = createdAt,
+                initialCompletedAt = null,
+                initialSnapshots = initialTargetSnapshots
+            ).also { activeSessions[request.broadcastRunId] = it }
+        }
         session.launchInitialTargets()
         return session
     }
@@ -185,87 +199,116 @@ class BroadcastExecutor(
         retryPolicy: RetryPolicy = RetryPolicy.NO_RETRY
     ): ActiveBroadcastExecution? {
         val repo = broadcastRepository ?: return null
-        val persistedRun = repo.getRun(broadcastRunId) ?: return null
-        val persistedItems = repo.getItems(broadcastRunId)
-        if (persistedItems.isEmpty()) return null
-
         val maxTargetsAllowed = resourceBudgetManager.state.value.config.maxActiveBroadcastAgents
         require(targets.size <= maxTargetsAllowed) {
             "Broadcast targets (${targets.size}) exceeds maxActiveBroadcastAgents ($maxTargetsAllowed)"
         }
 
-        val targetById = targets.associateBy { it.targetId }
-        val reconstructedSnapshots = persistedItems.map { item ->
-            val targetId = item.id.removePrefix("${broadcastRunId.value}_")
-            val shouldRelaunch = item.status == BroadcastItemStatus.INTERRUPTED ||
-                item.status == BroadcastItemStatus.FAILED ||
-                item.status == BroadcastItemStatus.CANCELED ||
-                item.status == BroadcastItemStatus.QUEUED
-            val resolvedTarget = targetById[targetId]
-            if (shouldRelaunch && resolvedTarget != null) {
-                BroadcastTargetSnapshot(
-                    targetId = targetId,
-                    agentId = item.agentId,
-                    providerId = resolvedTarget.providerConfig.id.value,
-                    modelId = resolvedTarget.modelId.value,
-                    sortOrder = item.sortOrder,
-                    executionRunId = null,
-                    status = BroadcastItemStatus.QUEUED,
-                    outputText = "",
-                    reasoningText = "",
-                    usage = TokenUsage.unavailable(),
-                    error = null
-                )
-            } else {
-                BroadcastTargetSnapshot(
-                    targetId = targetId,
-                    agentId = item.agentId,
-                    providerId = resolvedTarget?.providerConfig?.id?.value ?: "",
-                    modelId = resolvedTarget?.modelId?.value ?: "",
-                    sortOrder = item.sortOrder,
-                    executionRunId = item.executionRunId,
-                    status = item.status,
-                    outputText = item.outputText,
-                    error = null,
-                    persistedErrorCode = item.errorCode
-                )
+        val (session, targetsToLaunch) = registryMutex.withLock {
+            val existing = activeSessions[broadcastRunId]
+            if (existing != null && existing.hasActiveJobs()) {
+                throw IllegalStateException("Broadcast '${broadcastRunId.value}' sudah aktif berjalan.")
             }
+
+            val persistedRun = repo.getRun(broadcastRunId) ?: return null
+            val persistedItems = repo.getItems(broadcastRunId)
+            if (persistedItems.isEmpty()) return null
+
+            val targetById = targets.associateBy { it.targetId }
+            val prefix = "${broadcastRunId.value}_"
+            val reconstructedSnapshots = persistedItems.map { item ->
+                val resolvedTarget = if (item.id.startsWith(prefix)) {
+                    targetById[item.id.removePrefix(prefix)]
+                } else {
+                    targetById[item.id]
+                        ?: targets.getOrNull(item.sortOrder)?.takeIf { it.agentId == item.agentId }
+                }
+                val targetId = resolvedTarget?.targetId ?: item.id.removePrefix(prefix)
+                val shouldRelaunch = item.status == BroadcastItemStatus.INTERRUPTED ||
+                    item.status == BroadcastItemStatus.FAILED ||
+                    item.status == BroadcastItemStatus.CANCELED ||
+                    item.status == BroadcastItemStatus.QUEUED
+                if (shouldRelaunch && resolvedTarget != null) {
+                    BroadcastTargetSnapshot(
+                        targetId = targetId,
+                        agentId = item.agentId,
+                        providerId = resolvedTarget.providerConfig.id.value,
+                        modelId = resolvedTarget.modelId.value,
+                        sortOrder = item.sortOrder,
+                        executionRunId = null,
+                        status = BroadcastItemStatus.QUEUED,
+                        outputText = "",
+                        reasoningText = "",
+                        usage = TokenUsage.unavailable(),
+                        error = null,
+                        persistedItemId = item.id
+                    )
+                } else {
+                    BroadcastTargetSnapshot(
+                        targetId = targetId,
+                        agentId = item.agentId,
+                        providerId = resolvedTarget?.providerConfig?.id?.value ?: "",
+                        modelId = resolvedTarget?.modelId?.value ?: "",
+                        sortOrder = item.sortOrder,
+                        executionRunId = item.executionRunId,
+                        status = item.status,
+                        outputText = item.outputText,
+                        error = null,
+                        persistedErrorCode = item.errorCode,
+                        persistedItemId = item.id
+                    )
+                }
+            }
+
+            val effectiveMaxConcurrency = (maxConcurrency ?: persistedRun.maxConcurrency)
+                .coerceIn(ResourceBudgetConfig.MIN_CONCURRENCY, ResourceBudgetConfig.MAX_CONCURRENCY)
+            val toLaunch = reconstructedSnapshots.mapNotNull { snap ->
+                if (snap.status == BroadcastItemStatus.QUEUED) targetById[snap.targetId] else null
+            }
+
+            val updatedRequest = BroadcastRequest(
+                broadcastRunId = broadcastRunId,
+                prompt = persistedRun.prompt,
+                targets = targets,
+                maxConcurrency = effectiveMaxConcurrency,
+                retryPolicy = retryPolicy
+            )
+            val nextRunStatus = if (toLaunch.isNotEmpty()) BroadcastRunStatus.RUNNING else persistedRun.status
+            val nextCompletedAt = if (toLaunch.isNotEmpty()) null else persistedRun.completedAtEpochMs
+            repo.saveRunWithItems(
+                run = persistedRun.copy(status = nextRunStatus, completedAtEpochMs = nextCompletedAt),
+                items = reconstructedSnapshots.map { it.toDomainItem(broadcastRunId) }
+            )
+
+            val createdSession = BroadcastSession(
+                parentScope = scope,
+                request = updatedRequest,
+                createdAt = persistedRun.createdAtEpochMs,
+                initialCompletedAt = nextCompletedAt,
+                initialSnapshots = reconstructedSnapshots
+            )
+            if (toLaunch.isNotEmpty()) {
+                activeSessions[broadcastRunId] = createdSession
+            }
+            createdSession to toLaunch
         }
-
-        val effectiveMaxConcurrency = (maxConcurrency ?: persistedRun.maxConcurrency)
-            .coerceIn(ResourceBudgetConfig.MIN_CONCURRENCY, ResourceBudgetConfig.MAX_CONCURRENCY)
-        val targetsToLaunch = reconstructedSnapshots.mapNotNull { snap ->
-            if (snap.status == BroadcastItemStatus.QUEUED) targetById[snap.targetId] else null
-        }
-
-        val updatedRequest = BroadcastRequest(
-            broadcastRunId = broadcastRunId,
-            prompt = persistedRun.prompt,
-            targets = targets,
-            maxConcurrency = effectiveMaxConcurrency,
-            retryPolicy = retryPolicy
-        )
-        val nextRunStatus = if (targetsToLaunch.isNotEmpty()) BroadcastRunStatus.RUNNING else persistedRun.status
-        val nextCompletedAt = if (targetsToLaunch.isNotEmpty()) null else persistedRun.completedAtEpochMs
-        repo.saveRunWithItems(
-            run = persistedRun.copy(status = nextRunStatus, completedAtEpochMs = nextCompletedAt),
-            items = reconstructedSnapshots.map { it.toDomainItem(broadcastRunId) }
-        )
-
-        val session = BroadcastSession(
-            parentScope = scope,
-            request = updatedRequest,
-            createdAt = persistedRun.createdAtEpochMs,
-            initialSnapshots = reconstructedSnapshots
-        )
         session.launchTargets(targetsToLaunch)
         return session
+    }
+
+    private suspend fun unregisterSessionIfMatch(runId: BroadcastRunId, session: BroadcastSession) {
+        registryMutex.withLock {
+            if (activeSessions[runId] === session) {
+                activeSessions.remove(runId)
+            }
+        }
     }
 
     private inner class BroadcastSession(
         private val parentScope: CoroutineScope,
         private val request: BroadcastRequest,
         private val createdAt: Long,
+        initialCompletedAt: Long?,
         initialSnapshots: List<BroadcastTargetSnapshot>
     ) : ActiveBroadcastExecution {
 
@@ -276,7 +319,9 @@ class BroadcastExecutor(
         private val targetJobs = mutableMapOf<String, Job>()
         private val targetDefs = request.targets.associateBy { it.targetId }
         private val snapshots = initialSnapshots.associateBy { it.targetId }.toMutableMap()
-        private val gate = AdaptiveLocalGate(request.maxConcurrency)
+        private val gate = AdaptiveLocalGate(request.maxConcurrency) {
+            minOf(request.maxConcurrency, resourceBudgetManager.currentDecision().effectiveConcurrency)
+        }
         private var cancelAllRequested = false
 
         private val _state = MutableStateFlow(
@@ -287,10 +332,12 @@ class BroadcastExecutor(
                 maxConcurrency = request.maxConcurrency,
                 targets = orderedSnapshotsLocked(),
                 createdAtEpochMs = createdAt,
-                completedAtEpochMs = null
+                completedAtEpochMs = initialCompletedAt
             )
         )
         override val state: StateFlow<BroadcastSnapshot> = _state.asStateFlow()
+
+        suspend fun hasActiveJobs(): Boolean = stateMutex.withLock { targetJobs.isNotEmpty() }
 
         private fun ensureBatchScopeLocked(): CoroutineScope {
             val existing = batchSupervisor
@@ -322,6 +369,7 @@ class BroadcastExecutor(
 
         override suspend fun cancelTarget(targetId: String) {
             val jobToCancel: Job?
+            var becameEmpty = false
             stateMutex.withLock {
                 val current = snapshots[targetId] ?: return
                 if (isTerminalItemStatus(current.status)) return
@@ -331,26 +379,72 @@ class BroadcastExecutor(
                     persistAndPublishLocked()
                 }
             }
-            jobToCancel?.cancel()
-            jobToCancel?.join()
+            if (jobToCancel != null) {
+                jobToCancel.cancel()
+                jobToCancel.join()
+                stateMutex.withLock {
+                    if (targetJobs[targetId] === jobToCancel) {
+                        targetJobs.remove(targetId)
+                    }
+                    val cur = snapshots[targetId]
+                    if (cur != null && !isTerminalItemStatus(cur.status)) {
+                        snapshots[targetId] = cur.copy(status = BroadcastItemStatus.CANCELED)
+                    }
+                    if (targetJobs.isEmpty()) {
+                        batchSupervisor?.complete()
+                        batchSupervisor = null
+                        becameEmpty = true
+                    }
+                    persistAndPublishLocked()
+                }
+                if (becameEmpty) {
+                    unregisterSessionIfMatch(broadcastRunId, this@BroadcastSession)
+                }
+            }
         }
 
         override suspend fun cancelAll() {
-            val jobsToJoin: List<Job>
+            val jobsToJoin: List<Map.Entry<String, Job>>
+            var becameEmpty = false
             stateMutex.withLock {
+                if (targetJobs.isEmpty() && orderedSnapshotsLocked().all { isTerminalItemStatus(it.status) }) {
+                    return
+                }
                 cancelAllRequested = true
                 for ((id, snap) in snapshots.entries.toList()) {
-                    if (snap.status == BroadcastItemStatus.QUEUED && targetJobs[id] == null) {
+                    if (!isTerminalItemStatus(snap.status) && targetJobs[id] == null) {
                         snapshots[id] = snap.copy(status = BroadcastItemStatus.CANCELED)
                     }
                 }
-                jobsToJoin = targetJobs.values.toList()
+                jobsToJoin = targetJobs.entries.map { it.key to it.value }.map {
+                    object : Map.Entry<String, Job> {
+                        override val key: String = it.first
+                        override val value: Job = it.second
+                    }
+                }
                 persistAndPublishLocked()
             }
-            jobsToJoin.forEach { it.cancel() }
-            jobsToJoin.forEach { it.join() }
+            jobsToJoin.forEach { it.value.cancel() }
+            jobsToJoin.forEach { it.value.join() }
             stateMutex.withLock {
+                for ((id, job) in jobsToJoin) {
+                    if (targetJobs[id] === job) {
+                        targetJobs.remove(id)
+                    }
+                    val cur = snapshots[id]
+                    if (cur != null && !isTerminalItemStatus(cur.status)) {
+                        snapshots[id] = cur.copy(status = BroadcastItemStatus.CANCELED)
+                    }
+                }
+                if (targetJobs.isEmpty()) {
+                    batchSupervisor?.complete()
+                    batchSupervisor = null
+                    becameEmpty = true
+                }
                 persistAndPublishLocked(forceCompletedStatus = true)
+            }
+            if (becameEmpty) {
+                unregisterSessionIfMatch(broadcastRunId, this@BroadcastSession)
             }
         }
 
@@ -396,6 +490,7 @@ class BroadcastExecutor(
 
         private fun launchTargetInternalLocked(target: BroadcastTarget): Job =
             ensureBatchScopeLocked().launch(start = CoroutineStart.LAZY) {
+                val selfJob = currentCoroutineContext()[Job]
                 val runId = ExecutionRunId(idGenerator.nextId("bc_exec"))
                 val idempotencyKey = IdempotencyKey(idGenerator.nextId("bc_idem"))
                 val startedAt = maxOf(clock.nowEpochMs(), createdAt)
@@ -428,21 +523,24 @@ class BroadcastExecutor(
                         persistItemLocked(snapshots.getValue(target.targetId))
                     }
 
-                    localPermit = gate.acquire(maxCapProvider = {
-                        minOf(request.maxConcurrency, resourceBudgetManager.currentDecision().effectiveConcurrency)
-                    })
+                    localPermit = gate.acquire()
                     budgetPermit = try {
                         resourceBudgetManager.acquire()
                     } catch (ex: ResourceQueueFullException) {
                         val error = NormalizedProviderError(
                             category = ProviderErrorCategory.RATE_LIMITED,
                             providerErrorCode = "RUNTIME_QUEUE_FULL",
-                            sanitizedMessage = ex.message ?: "Antrean eksekusi penuh.",
+                            sanitizedMessage = RedactionPolicy.redact(ex.message ?: "Antrean eksekusi penuh."),
                             retryable = true,
                             recoveryHint = "Tunggu hingga eksekusi aktif selesai."
                         )
-                        finishTargetFailed(target, runId, idempotencyKey, startedAt, error, latestUsage, outputAccum.snapshot())
-                        terminalSet = true
+                        withContext(NonCancellable) {
+                            executionRunRepository?.upsertRun(
+                                queuedExec.copy(status = id.musenexus.domain.model.ExecutionRunStatus.RUNNING)
+                            )
+                            finishTargetFailed(target, runId, idempotencyKey, startedAt, error, latestUsage, outputAccum.snapshot())
+                            terminalSet = true
+                        }
                         return@launch
                     }
 
@@ -520,39 +618,50 @@ class BroadcastExecutor(
                                     val endedAt = maxOf(clock.nowEpochMs(), startedAt)
                                     val latency = (endedAt - startedAt).coerceAtLeast(0L)
                                     latestUsage = ev.usage
-                                    executionRunRepository?.upsertRun(
-                                        queuedExec.copy(
-                                            status = id.musenexus.domain.model.ExecutionRunStatus.SUCCEEDED,
-                                            latencyMs = latency,
-                                            usage = ev.usage,
-                                            error = null,
-                                            endedAtEpochMs = endedAt
+                                    withContext(NonCancellable) {
+                                        executionRunRepository?.upsertRun(
+                                            queuedExec.copy(
+                                                status = id.musenexus.domain.model.ExecutionRunStatus.SUCCEEDED,
+                                                latencyMs = latency,
+                                                usage = ev.usage,
+                                                error = null,
+                                                endedAtEpochMs = endedAt
+                                            )
                                         )
-                                    )
-                                    stateMutex.withLock {
-                                        val cur = snapshots[target.targetId] ?: return@withLock
-                                        snapshots[target.targetId] = cur.copy(
-                                            status = BroadcastItemStatus.SUCCEEDED,
-                                            outputText = outputAccum.snapshot(),
-                                            reasoningText = reasoningAccum.snapshot(),
-                                            usage = ev.usage,
-                                            error = null
+                                        executionRunRepository?.appendEvent(
+                                            ExecutionEventRecord(
+                                                executionRunId = runId,
+                                                eventType = "SUCCEEDED",
+                                                detailSanitized = "broadcast=${broadcastRunId.value} target=${target.targetId} finishReason=${ev.finishReason}",
+                                                timestampEpochMs = endedAt
+                                            )
                                         )
-                                        persistAndPublishLocked()
+                                        stateMutex.withLock {
+                                            val cur = snapshots[target.targetId] ?: return@withLock
+                                            snapshots[target.targetId] = cur.copy(
+                                                status = BroadcastItemStatus.SUCCEEDED,
+                                                outputText = outputAccum.snapshot(),
+                                                reasoningText = reasoningAccum.snapshot(),
+                                                usage = ev.usage,
+                                                error = null
+                                            )
+                                            persistAndPublishLocked()
+                                        }
+                                        terminalSet = true
                                     }
-                                    terminalSet = true
                                     attemptFinished = true
                                 }
                                 is StreamEvent.Failed -> {
-                                    if (request.retryPolicy.shouldRetry(ev.error, attempt, hasReceivedOutput)) {
-                                        retryError = ev.error
+                                    val safeError = ev.error.sanitize()
+                                    if (request.retryPolicy.shouldRetry(safeError, attempt, hasReceivedOutput)) {
+                                        retryError = safeError
                                     } else {
                                         finishTargetFailed(
                                             target = target,
                                             runId = runId,
                                             idempotencyKey = idempotencyKey,
                                             startedAt = startedAt,
-                                            error = ev.error,
+                                            error = safeError,
                                             usage = latestUsage,
                                             partialOutput = outputAccum.snapshot()
                                         )
@@ -611,6 +720,14 @@ class BroadcastExecutor(
                                     endedAtEpochMs = endedAt
                                 )
                             )
+                            executionRunRepository?.appendEvent(
+                                ExecutionEventRecord(
+                                    executionRunId = runId,
+                                    eventType = "CANCELED",
+                                    detailSanitized = "broadcast=${broadcastRunId.value} target=${target.targetId}",
+                                    timestampEpochMs = endedAt
+                                )
+                            )
                             stateMutex.withLock {
                                 val cur = snapshots[target.targetId] ?: return@withLock
                                 snapshots[target.targetId] = cur.copy(
@@ -630,7 +747,7 @@ class BroadcastExecutor(
                         val unexpected = NormalizedProviderError(
                             category = ProviderErrorCategory.UNKNOWN,
                             providerErrorCode = "UNEXPECTED_BROADCAST_ERROR",
-                            sanitizedMessage = id.musenexus.domain.security.RedactionPolicy.redact(
+                            sanitizedMessage = RedactionPolicy.redact(
                                 "${ex::class.simpleName ?: "Exception"}: ${ex.message ?: "Kesalahan runtime broadcast."}"
                             ),
                             retryable = false,
@@ -645,13 +762,20 @@ class BroadcastExecutor(
                     withContext(NonCancellable) {
                         budgetPermit?.release()
                         localPermit?.release()
-                        stateMutex.withLock {
-                            targetJobs.remove(target.targetId)
-                            if (targetJobs.isEmpty()) {
+                        val becameEmpty = stateMutex.withLock {
+                            if (targetJobs[target.targetId] === selfJob) {
+                                targetJobs.remove(target.targetId)
+                            }
+                            val empty = targetJobs.isEmpty()
+                            if (empty) {
                                 batchSupervisor?.complete()
                                 batchSupervisor = null
                             }
                             persistAndPublishLocked()
+                            empty
+                        }
+                        if (becameEmpty) {
+                            unregisterSessionIfMatch(broadcastRunId, this@BroadcastSession)
                         }
                     }
                 }
@@ -666,34 +790,52 @@ class BroadcastExecutor(
             usage: TokenUsage,
             partialOutput: String
         ) {
-            val endedAt = maxOf(clock.nowEpochMs(), startedAt)
-            val latency = (endedAt - startedAt).coerceAtLeast(0L)
-            executionRunRepository?.upsertRun(
-                id.musenexus.domain.model.ExecutionRun(
-                    id = runId,
-                    kind = ExecutionKind.BROADCAST_ITEM,
-                    providerId = target.providerConfig.id,
-                    modelId = target.modelId,
-                    idempotencyKey = idempotencyKey,
-                    status = id.musenexus.domain.model.ExecutionRunStatus.FAILED,
-                    latencyMs = latency,
-                    usage = usage,
-                    error = error,
-                    startedAtEpochMs = startedAt,
-                    endedAtEpochMs = endedAt
+            val safeError = error.sanitize()
+            withContext(NonCancellable) {
+                val endedAt = maxOf(clock.nowEpochMs(), startedAt)
+                val latency = (endedAt - startedAt).coerceAtLeast(0L)
+                executionRunRepository?.upsertRun(
+                    id.musenexus.domain.model.ExecutionRun(
+                        id = runId,
+                        kind = ExecutionKind.BROADCAST_ITEM,
+                        providerId = target.providerConfig.id,
+                        modelId = target.modelId,
+                        idempotencyKey = idempotencyKey,
+                        status = id.musenexus.domain.model.ExecutionRunStatus.FAILED,
+                        latencyMs = latency,
+                        usage = usage,
+                        error = safeError,
+                        startedAtEpochMs = startedAt,
+                        endedAtEpochMs = endedAt
+                    )
                 )
-            )
-            stateMutex.withLock {
-                val cur = snapshots[target.targetId] ?: return@withLock
-                snapshots[target.targetId] = cur.copy(
-                    status = BroadcastItemStatus.FAILED,
-                    outputText = partialOutput,
-                    usage = usage,
-                    error = error
+                executionRunRepository?.appendEvent(
+                    ExecutionEventRecord(
+                        executionRunId = runId,
+                        eventType = "FAILED",
+                        detailSanitized = "broadcast=${broadcastRunId.value} target=${target.targetId} category=${safeError.category}",
+                        timestampEpochMs = endedAt
+                    )
                 )
-                persistAndPublishLocked()
+                stateMutex.withLock {
+                    val cur = snapshots[target.targetId] ?: return@withLock
+                    snapshots[target.targetId] = cur.copy(
+                        status = BroadcastItemStatus.FAILED,
+                        outputText = partialOutput,
+                        usage = usage,
+                        error = safeError,
+                        persistedErrorCode = safeError.providerErrorCode ?: safeError.category.name
+                    )
+                    persistAndPublishLocked()
+                }
             }
         }
+
+        private fun NormalizedProviderError.sanitize(): NormalizedProviderError =
+            copy(
+                sanitizedMessage = RedactionPolicy.redact(sanitizedMessage),
+                recoveryHint = RedactionPolicy.redact(recoveryHint)
+            )
 
         private suspend fun persistItemLocked(snap: BroadcastTargetSnapshot) {
             broadcastRepository?.upsertItem(snap.toDomainItem(broadcastRunId))
@@ -765,7 +907,7 @@ class BroadcastExecutor(
 
     private fun BroadcastTargetSnapshot.toDomainItem(runId: BroadcastRunId): BroadcastItem =
         BroadcastItem(
-            id = "${runId.value}_$targetId",
+            id = persistedItemId ?: "${runId.value}_$targetId",
             broadcastRunId = runId,
             agentId = agentId,
             executionRunId = executionRunId,
@@ -785,33 +927,65 @@ class BroadcastExecutor(
         suspend fun release()
     }
 
-    private class AdaptiveLocalGate(private val maxCap: Int) {
+    private class AdaptiveLocalGate(
+        private val maxCap: Int,
+        private val effectiveCapProvider: () -> Int
+    ) {
+        private class GateWaiter(
+            val deferred: CompletableDeferred<Unit> = CompletableDeferred(),
+            var granted: Boolean = false,
+            var dequeued: Boolean = false
+        )
+
         private val mutex = Mutex()
-        private val waiters = ArrayDeque<CompletableDeferred<Unit>>()
+        private val waiters = ArrayDeque<GateWaiter>()
         private var active = 0
 
-        suspend fun acquire(maxCapProvider: () -> Int): LocalGatePermit {
-            val waiter: CompletableDeferred<Unit>
+        suspend fun acquire(): LocalGatePermit {
+            val waiter: GateWaiter
             mutex.withLock {
-                val cap = minOf(maxCap, maxCapProvider()).coerceAtLeast(1)
+                val cap = minOf(maxCap, effectiveCapProvider()).coerceAtLeast(1)
                 if (active < cap && waiters.isEmpty()) {
                     active++
                     return PermitImpl()
                 }
-                waiter = CompletableDeferred()
+                waiter = GateWaiter()
                 waiters.addLast(waiter)
             }
             try {
-                waiter.await()
+                waiter.deferred.await()
                 return PermitImpl()
             } catch (ex: Throwable) {
                 withContext(NonCancellable) {
                     mutex.withLock {
-                        waiter.cancel()
-                        waiters.remove(waiter)
+                        waiter.deferred.cancel()
+                        if (!waiter.dequeued) {
+                            waiters.remove(waiter)
+                            waiter.dequeued = true
+                        }
+                        if (waiter.granted) {
+                            waiter.granted = false
+                            active = (active - 1).coerceAtLeast(0)
+                            dispatchWaitersLocked()
+                        }
                     }
                 }
                 throw ex
+            }
+        }
+
+        private fun dispatchWaitersLocked() {
+            val cap = minOf(maxCap, effectiveCapProvider()).coerceAtLeast(1)
+            while (waiters.isNotEmpty() && active < cap) {
+                val next = waiters.removeFirst()
+                next.dequeued = true
+                if (next.deferred.isCancelled) continue
+                next.granted = true
+                active++
+                if (!next.deferred.complete(Unit)) {
+                    next.granted = false
+                    active = (active - 1).coerceAtLeast(0)
+                }
             }
         }
 
@@ -823,16 +997,7 @@ class BroadcastExecutor(
                         if (released) return@withLock
                         released = true
                         active = (active - 1).coerceAtLeast(0)
-                        while (waiters.isNotEmpty() && active < maxCap) {
-                            val next = waiters.removeFirst()
-                            if (next.isCancelled) continue
-                            active++
-                            if (!next.complete(Unit)) {
-                                active = (active - 1).coerceAtLeast(0)
-                            } else {
-                                break
-                            }
-                        }
+                        dispatchWaitersLocked()
                     }
                 }
             }

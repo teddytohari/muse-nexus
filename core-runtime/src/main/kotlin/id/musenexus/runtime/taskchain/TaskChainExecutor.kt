@@ -47,6 +47,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -55,6 +56,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -245,67 +247,43 @@ class TaskChainExecutor(
     suspend fun startRun(
         scope: CoroutineScope,
         runId: TaskChainRunId
-    ): ActiveTaskChainExecution {
-        val persisted = taskChainRepository.getRun(runId)
-            ?: throw IllegalArgumentException("TaskChainRun '${runId.value}' tidak ditemukan.")
-        val control = getOrCreateControl(runId, persisted)
+    ): ActiveTaskChainExecution = withIdleChainLock(runId) { control, current ->
+        val now = maxOf(clock.nowEpochMs(), current.createdAtEpochMs)
+        val started = requireAllowedTransition(
+            TaskChainStateMachine.transition(current, TaskChainEvent.Start(now))
+        )
+        taskChainRepository.saveRun(started, templateId = null)
 
-        return control.mutex.withLock {
-            val existingJob = control.activeJob
-            if (existingJob != null && existingJob.isActive) {
-                throw IllegalStateException("TaskChain '${runId.value}' sudah sedang berjalan.")
-            }
+        control.pauseRequested = false
+        control.cancelRequested = false
+        control.pendingTruncation = null
+        control.resetCompletionDeferredLocked()
+        control.publishLocked(started, isPauseDeferred = false, pendingTruncation = null, streamingText = "")
 
-            val current = taskChainRepository.getRun(runId)
-                ?: throw IllegalArgumentException("TaskChainRun '${runId.value}' tidak ditemukan.")
-            val now = maxOf(clock.nowEpochMs(), current.createdAtEpochMs)
-            val started = requireAllowedTransition(
-                TaskChainStateMachine.transition(current, TaskChainEvent.Start(now))
-            )
-            taskChainRepository.saveRun(started, templateId = null)
-
-            control.pauseRequested = false
-            control.cancelRequested = false
-            control.pendingTruncation = null
-            control.resetCompletionDeferredLocked()
-            control.publishLocked(started, isPauseDeferred = false, pendingTruncation = null, streamingText = "")
-
-            emitEvent(TaskChainRuntimeEvent.ChainStarted(runId, started.steps.size))
-            launchExecutionLoopLocked(scope, control, runId)
-            control.handle
-        }
+        emitEvent(TaskChainRuntimeEvent.ChainStarted(runId, started.steps.size))
+        launchExecutionLoopLocked(scope, control, runId)
+        control.handle
     }
 
     suspend fun resumeRun(
         scope: CoroutineScope,
         runId: TaskChainRunId
-    ): ActiveTaskChainExecution {
-        val persisted = taskChainRepository.getRun(runId)
-            ?: throw IllegalArgumentException("TaskChainRun '${runId.value}' tidak ditemukan.")
-        val control = getOrCreateControl(runId, persisted)
+    ): ActiveTaskChainExecution = withIdleChainLock(runId) { control, current ->
+        val now = maxOf(clock.nowEpochMs(), current.createdAtEpochMs)
+        val resumed = requireAllowedTransition(
+            TaskChainStateMachine.transition(current, TaskChainEvent.Resume(now))
+        )
+        taskChainRepository.saveRun(resumed, templateId = null)
 
-        return control.mutex.withLock {
-            if (control.activeJob?.isActive == true) {
-                throw IllegalStateException("TaskChain '${runId.value}' sudah sedang berjalan.")
-            }
-            val current = taskChainRepository.getRun(runId)
-                ?: throw IllegalArgumentException("TaskChainRun '${runId.value}' tidak ditemukan.")
-            val now = maxOf(clock.nowEpochMs(), current.createdAtEpochMs)
-            val resumed = requireAllowedTransition(
-                TaskChainStateMachine.transition(current, TaskChainEvent.Resume(now))
-            )
-            taskChainRepository.saveRun(resumed, templateId = null)
+        control.pauseRequested = false
+        control.cancelRequested = false
+        control.pendingTruncation = null
+        control.resetCompletionDeferredLocked()
+        control.publishLocked(resumed, isPauseDeferred = false, pendingTruncation = null, streamingText = "")
 
-            control.pauseRequested = false
-            control.cancelRequested = false
-            control.pendingTruncation = null
-            control.resetCompletionDeferredLocked()
-            control.publishLocked(resumed, isPauseDeferred = false, pendingTruncation = null, streamingText = "")
-
-            emitEvent(TaskChainRuntimeEvent.Resumed(runId, resumed.currentStepIndex))
-            launchExecutionLoopLocked(scope, control, runId)
-            control.handle
-        }
+        emitEvent(TaskChainRuntimeEvent.Resumed(runId, resumed.currentStepIndex))
+        launchExecutionLoopLocked(scope, control, runId)
+        control.handle
     }
 
     suspend fun approveTruncation(
@@ -314,16 +292,7 @@ class TaskChainExecutor(
         approvedBy: String
     ): ActiveTaskChainExecution {
         require(approvedBy.isNotBlank()) { "approvedBy must not be blank" }
-        val persisted = taskChainRepository.getRun(runId)
-            ?: throw IllegalArgumentException("TaskChainRun '${runId.value}' tidak ditemukan.")
-        val control = getOrCreateControl(runId, persisted)
-
-        return control.mutex.withLock {
-            if (control.activeJob?.isActive == true) {
-                throw IllegalStateException("TaskChain '${runId.value}' sedang aktif berjalan.")
-            }
-            val current = taskChainRepository.getRun(runId)
-                ?: throw IllegalArgumentException("TaskChainRun '${runId.value}' tidak ditemukan.")
+        return withIdleChainLock(runId) { control, current ->
             if (current.status != TaskChainRunStatus.AWAITING_TRUNCATION_APPROVAL) {
                 throw TaskChainTransitionRejectedException(
                     reason = "Chain tidak menunggu persetujuan pemotongan handoff.",
@@ -360,14 +329,8 @@ class TaskChainExecutor(
         }
     }
 
-    suspend fun rejectTruncation(runId: TaskChainRunId): TaskChainRunState {
-        val persisted = taskChainRepository.getRun(runId)
-            ?: throw IllegalArgumentException("TaskChainRun '${runId.value}' tidak ditemukan.")
-        val control = getOrCreateControl(runId, persisted)
-
-        return control.mutex.withLock {
-            val current = taskChainRepository.getRun(runId)
-                ?: throw IllegalArgumentException("TaskChainRun '${runId.value}' tidak ditemukan.")
+    suspend fun rejectTruncation(runId: TaskChainRunId): TaskChainRunState =
+        withIdleChainLock(runId) { control, current ->
             val stepIdx = current.currentStepIndex
             val now = maxOf(clock.nowEpochMs(), current.createdAtEpochMs)
             val canceled = requireAllowedTransition(
@@ -379,87 +342,75 @@ class TaskChainExecutor(
             taskChainRepository.saveRun(canceled, templateId = null)
             control.pendingTruncation = null
             control.pauseRequested = false
+            control.isLoopExecuting = false
             control.publishLocked(canceled, isPauseDeferred = false, pendingTruncation = null, streamingText = "")
             control.completeWithLocked(canceled)
             emitEvent(TaskChainRuntimeEvent.Canceled(runId, stepIdx))
             canceled
         }
-    }
 
     suspend fun retryStep(
         scope: CoroutineScope,
         runId: TaskChainRunId,
         stepIndex: Int
-    ): ActiveTaskChainExecution {
-        val persisted = taskChainRepository.getRun(runId)
-            ?: throw IllegalArgumentException("TaskChainRun '${runId.value}' tidak ditemukan.")
-        val control = getOrCreateControl(runId, persisted)
+    ): ActiveTaskChainExecution = withIdleChainLock(runId) { control, current ->
+        val newExecRunId = ExecutionRunId(idGenerator.nextId("exec_chain"))
+        val retryState = requireAllowedTransition(
+            TaskChainStateMachine.transition(
+                current,
+                TaskChainEvent.RetryStep(stepIndex = stepIndex, newExecutionRunId = newExecRunId)
+            )
+        )
 
-        return control.mutex.withLock {
-            if (control.activeJob?.isActive == true) {
-                throw IllegalStateException("TaskChain '${runId.value}' sedang aktif berjalan.")
+        // Defensive fallback if an externally synthesized failed/interrupted step lacked inputPayload
+        val targetStep = retryState.steps[stepIndex]
+        val finalState = if (targetStep.inputPayload != null) {
+            retryState
+        } else {
+            val rebuilt = buildHandoffForStep(retryState, stepIndex)
+            val payload = when (rebuilt) {
+                is HandoffResult.Ready -> rebuilt.payload
+                is HandoffResult.TruncationRequired -> rebuilt.proposedTruncatedPayload
             }
-            val current = taskChainRepository.getRun(runId)
-                ?: throw IllegalArgumentException("TaskChainRun '${runId.value}' tidak ditemukan.")
-
-            val newExecRunId = ExecutionRunId(idGenerator.nextId("exec_chain"))
-            val retryState = requireAllowedTransition(
-                TaskChainStateMachine.transition(
-                    current,
-                    TaskChainEvent.RetryStep(stepIndex = stepIndex, newExecutionRunId = newExecRunId)
-                )
-            )
-
-            // Defensive fallback if an externally synthesized failed/interrupted step lacked inputPayload
-            val targetStep = retryState.steps[stepIndex]
-            val finalState = if (targetStep.inputPayload != null) {
-                retryState
-            } else {
-                val rebuilt = buildHandoffForStep(retryState, stepIndex)
-                val payload = when (rebuilt) {
-                    is HandoffResult.Ready -> rebuilt.payload
-                    is HandoffResult.TruncationRequired -> rebuilt.proposedTruncatedPayload
-                }
-                val updatedSteps = retryState.steps.mapIndexed { idx, s ->
-                    if (idx == stepIndex) s.copy(inputPayload = payload) else s
-                }
-                retryState.copy(steps = updatedSteps)
+            val updatedSteps = retryState.steps.mapIndexed { idx, s ->
+                if (idx == stepIndex) s.copy(inputPayload = payload) else s
             }
-
-            // FK order: ExecutionRun MUST exist before TaskChainRepository references it.
-            val retryNow = maxOf(clock.nowEpochMs(), finalState.createdAtEpochMs)
-            val newIdemKey = IdempotencyKey(idGenerator.nextId("idem_chain"))
-            executionRunRepository.upsertRun(
-                ExecutionRun(
-                    id = newExecRunId,
-                    kind = ExecutionKind.TASK_CHAIN_STEP,
-                    providerId = targetStep.definition.providerId,
-                    modelId = targetStep.definition.modelId,
-                    idempotencyKey = newIdemKey,
-                    status = ExecutionRunStatus.QUEUED,
-                    usage = TokenUsage.unavailable(),
-                    startedAtEpochMs = retryNow
-                )
-            )
-            executionRunRepository.appendEvent(
-                ExecutionEventRecord(
-                    executionRunId = newExecRunId,
-                    eventType = "QUEUED",
-                    detailSanitized = "chain=${runId.value} stepIndex=$stepIndex retry=true",
-                    timestampEpochMs = retryNow
-                )
-            )
-            taskChainRepository.saveRun(finalState, templateId = null)
-
-            control.pauseRequested = false
-            control.cancelRequested = false
-            control.pendingTruncation = null
-            control.resetCompletionDeferredLocked()
-            control.publishLocked(finalState, isPauseDeferred = false, pendingTruncation = null, streamingText = "")
-
-            launchExecutionLoopLocked(scope, control, runId)
-            control.handle
+            retryState.copy(steps = updatedSteps)
         }
+
+        // FK order: ExecutionRun MUST exist before TaskChainRepository references it.
+        val retryNow = maxOf(clock.nowEpochMs(), finalState.createdAtEpochMs)
+        val newIdemKey = IdempotencyKey(idGenerator.nextId("idem_chain"))
+        executionRunRepository.upsertRun(
+            ExecutionRun(
+                id = newExecRunId,
+                kind = ExecutionKind.TASK_CHAIN_STEP,
+                providerId = targetStep.definition.providerId,
+                modelId = targetStep.definition.modelId,
+                idempotencyKey = newIdemKey,
+                status = ExecutionRunStatus.QUEUED,
+                usage = TokenUsage.unavailable(),
+                startedAtEpochMs = retryNow
+            )
+        )
+        executionRunRepository.appendEvent(
+            ExecutionEventRecord(
+                executionRunId = newExecRunId,
+                eventType = "QUEUED",
+                detailSanitized = "chain=${runId.value} stepIndex=$stepIndex retry=true",
+                timestampEpochMs = retryNow
+            )
+        )
+        taskChainRepository.saveRun(finalState, templateId = null)
+
+        control.pauseRequested = false
+        control.cancelRequested = false
+        control.pendingTruncation = null
+        control.resetCompletionDeferredLocked()
+        control.publishLocked(finalState, isPauseDeferred = false, pendingTruncation = null, streamingText = "")
+
+        launchExecutionLoopLocked(scope, control, runId)
+        control.handle
     }
 
     suspend fun requestPause(runId: TaskChainRunId): TaskChainPauseOutcome {
@@ -477,7 +428,8 @@ class TaskChainExecutor(
             when (val res = TaskChainStateMachine.transition(current, TaskChainEvent.Pause(now))) {
                 is TaskChainTransitionResult.Allowed -> {
                     taskChainRepository.saveRun(res.state, templateId = null)
-                    control.pauseRequested = true
+                    control.pauseRequested = false
+                    control.isLoopExecuting = false
                     control.publishLocked(res.state, isPauseDeferred = false)
                     control.completeWithLocked(res.state)
                     emitEvent(TaskChainRuntimeEvent.Paused(runId, res.state.currentStepIndex))
@@ -487,7 +439,7 @@ class TaskChainExecutor(
                     val activeStep = current.steps.getOrNull(current.currentStepIndex)
                     if (current.status == TaskChainRunStatus.RUNNING &&
                         activeStep?.status == TaskChainStepStatus.RUNNING &&
-                        control.activeJob?.isActive == true
+                        control.isLoopExecuting
                     ) {
                         control.pauseRequested = true
                         control.publishLocked(current, isPauseDeferred = true)
@@ -507,6 +459,7 @@ class TaskChainExecutor(
 
         var runningJob: Job? = null
         var immediateResult: TaskChainRunState? = null
+        var shouldEvict = false
 
         control.mutex.withLock {
             control.cancelRequested = true
@@ -524,10 +477,13 @@ class TaskChainExecutor(
                         cancelInFlightExecutionRunIfNeeded(activeStep?.executionRunId, now)
                         taskChainRepository.saveRun(res.state, templateId = null)
                         control.pendingTruncation = null
+                        control.pauseRequested = false
+                        control.isLoopExecuting = false
                         control.publishLocked(res.state, isPauseDeferred = false, pendingTruncation = null)
                         control.completeWithLocked(res.state)
                         emitEvent(TaskChainRuntimeEvent.Canceled(runId, current.currentStepIndex))
                         immediateResult = res.state
+                        shouldEvict = true
                     }
                     is TaskChainTransitionResult.Rejected -> {
                         immediateResult = current
@@ -536,10 +492,38 @@ class TaskChainExecutor(
             }
         }
 
-        // Suspend cleanly outside mutex so activeJob's NonCancellable cleanup can acquire control.mutex
+        // Suspend cleanly outside mutex so activeJob's NonCancellable cleanup (or pre-try cancel fallback) can run
         if (runningJob != null) {
             runningJob!!.join()
-            return taskChainRepository.getRun(runId)
+            var postCancelResult: TaskChainRunState? = null
+            var evictAfterJoin = false
+            control.mutex.withLock {
+                if (control.activeJob === runningJob) {
+                    control.isLoopExecuting = false
+                    control.activeJob = null
+                }
+                val latest = taskChainRepository.getRun(runId)
+                if (latest != null && (
+                        latest.status == TaskChainRunStatus.RUNNING ||
+                            latest.status == TaskChainRunStatus.PENDING ||
+                            latest.status == TaskChainRunStatus.PAUSED ||
+                            latest.status == TaskChainRunStatus.AWAITING_TRUNCATION_APPROVAL
+                        )
+                ) {
+                    finalizeCanceledLocked(control, runId)
+                    postCancelResult = taskChainRepository.getRun(runId)
+                    evictAfterJoin = true
+                } else {
+                    postCancelResult = latest
+                }
+            }
+            if (evictAfterJoin) {
+                evictControlIfMatch(runId, control)
+            }
+            return postCancelResult
+        }
+        if (shouldEvict) {
+            evictControlIfMatch(runId, control)
         }
         return immediateResult
     }
@@ -556,7 +540,9 @@ class TaskChainExecutor(
         control: ChainControl,
         runId: TaskChainRunId
     ) {
+        control.isLoopExecuting = true
         control.activeJob = scope.launch {
+            val selfJob = currentCoroutineContext()[Job]
             try {
                 supervisorScope {
                     executeChainLoop(control, runId)
@@ -566,6 +552,23 @@ class TaskChainExecutor(
                     finalizeCanceledUnderLock(control, runId)
                 }
                 throw ex
+            } finally {
+                withContext(NonCancellable) {
+                    val shouldEvict = control.mutex.withLock {
+                        if (control.activeJob === selfJob) {
+                            control.isLoopExecuting = false
+                            control.activeJob = null
+                        }
+                        val status = control.snapshotFlow.value.runState.status
+                        control.activeJob == null && (
+                            status == TaskChainRunStatus.COMPLETED ||
+                                status == TaskChainRunStatus.CANCELED
+                            )
+                    }
+                    if (shouldEvict) {
+                        evictControlIfMatch(runId, control)
+                    }
+                }
             }
         }
     }
@@ -585,6 +588,7 @@ class TaskChainExecutor(
                     ?: throw IllegalStateException("TaskChain '${runId.value}' menghilang selama eksekusi.")
 
                 if (current.status != TaskChainRunStatus.RUNNING) {
+                    control.isLoopExecuting = false
                     control.completeWithLocked(current)
                     return@withLock null
                 }
@@ -597,6 +601,8 @@ class TaskChainExecutor(
                         val pausedRes = TaskChainStateMachine.transition(current, TaskChainEvent.Pause(pauseNow))
                         if (pausedRes is TaskChainTransitionResult.Allowed) {
                             taskChainRepository.saveRun(pausedRes.state, templateId = null)
+                            control.pauseRequested = false
+                            control.isLoopExecuting = false
                             control.publishLocked(pausedRes.state, isPauseDeferred = false)
                             control.completeWithLocked(pausedRes.state)
                             emitEvent(TaskChainRuntimeEvent.Paused(runId, pausedRes.state.currentStepIndex))
@@ -610,6 +616,7 @@ class TaskChainExecutor(
 
                 // Critical idempotency & durability guard: SUCCEEDED step must NEVER re-run
                 if (step.status == TaskChainStepStatus.SUCCEEDED) {
+                    control.isLoopExecuting = false
                     throw IllegalStateException(
                         "Invariant violation: step $stepIndex already SUCCEEDED for chain ${runId.value}"
                     )
@@ -619,6 +626,7 @@ class TaskChainExecutor(
                     TaskChainStepStatus.PENDING -> preparePendingStepLocked(control, current, stepIndex)
                     TaskChainStepStatus.RUNNING -> prepareResumedRetryStepLocked(control, current, stepIndex)
                     else -> {
+                        control.isLoopExecuting = false
                         throw IllegalStateException(
                             "Cannot execute step $stepIndex in unexpected status ${step.status}"
                         )
@@ -632,6 +640,9 @@ class TaskChainExecutor(
 
             val shouldContinue = executeSingleStep(control, stepPlan)
             if (!shouldContinue) {
+                control.mutex.withLock {
+                    control.isLoopExecuting = false
+                }
                 return
             }
         }
@@ -662,6 +673,7 @@ class TaskChainExecutor(
                     )
                     taskChainRepository.saveRun(reqState, templateId = null)
                     control.pendingTruncation = PendingTruncationState(stepIndex, handoff)
+                    control.isLoopExecuting = false
                     control.publishLocked(
                         state = reqState,
                         isPauseDeferred = false,
@@ -786,6 +798,7 @@ class TaskChainExecutor(
     ): Boolean {
         val providerConfig = providerConfigRepository.getById(plan.definition.providerId)
         if (providerConfig == null) {
+            markExecutionRunRunningIfQueued(plan)
             val missingErr = NormalizedProviderError(
                 category = ProviderErrorCategory.INVALID_REQUEST,
                 providerErrorCode = "PROVIDER_CONFIG_NOT_FOUND",
@@ -799,7 +812,7 @@ class TaskChainExecutor(
 
         val agentProfile = agentProfileRepository?.getById(plan.definition.agentId)
         var permit: SlotPermit? = null
-        val stepJob = kotlin.coroutines.coroutineContext[Job]
+        val stepJob = currentCoroutineContext()[Job]
         control.mutex.withLock {
             control.currentStepJob = stepJob
         }
@@ -813,6 +826,7 @@ class TaskChainExecutor(
             permit = try {
                 resourceBudgetManager.acquire()
             } catch (ex: ResourceQueueFullException) {
+                markExecutionRunRunningIfQueued(plan)
                 val queueErr = NormalizedProviderError(
                     category = ProviderErrorCategory.RATE_LIMITED,
                     providerErrorCode = "RUNTIME_QUEUE_FULL",
@@ -900,26 +914,28 @@ class TaskChainExecutor(
                             val latencyMs = (completedAt - plan.execStartedAtEpochMs).coerceAtLeast(0L)
                             val finalOutput = outputAccum.snapshot()
 
-                            executionRunRepository.upsertRun(
-                                currentExec.copy(
-                                    status = ExecutionRunStatus.SUCCEEDED,
-                                    latencyMs = latencyMs,
-                                    usage = latestUsage,
-                                    error = null,
-                                    endedAtEpochMs = completedAt
+                            withContext(NonCancellable) {
+                                executionRunRepository.upsertRun(
+                                    currentExec.copy(
+                                        status = ExecutionRunStatus.SUCCEEDED,
+                                        latencyMs = latencyMs,
+                                        usage = latestUsage,
+                                        error = null,
+                                        endedAtEpochMs = completedAt
+                                    )
                                 )
-                            )
-                            executionRunRepository.appendEvent(
-                                ExecutionEventRecord(
-                                    executionRunId = plan.executionRunId,
-                                    eventType = "SUCCEEDED",
-                                    detailSanitized = "chain=${plan.runId.value} stepIndex=${plan.stepIndex} chars=${finalOutput.length}",
-                                    timestampEpochMs = completedAt
+                                executionRunRepository.appendEvent(
+                                    ExecutionEventRecord(
+                                        executionRunId = plan.executionRunId,
+                                        eventType = "SUCCEEDED",
+                                        detailSanitized = "chain=${plan.runId.value} stepIndex=${plan.stepIndex} chars=${finalOutput.length}",
+                                        timestampEpochMs = completedAt
+                                    )
                                 )
-                            )
 
-                            persistStepSuccess(control, plan, finalOutput, completedAt)
-                            terminalPersisted = true
+                                persistStepSuccess(control, plan, finalOutput, completedAt)
+                                terminalPersisted = true
+                            }
                             attemptDone = true
                         }
                         is StreamEvent.Failed -> {
@@ -1007,6 +1023,13 @@ class TaskChainExecutor(
         }
     }
 
+    private suspend fun markExecutionRunRunningIfQueued(plan: StepExecutionPlan) {
+        val existing = executionRunRepository.getById(plan.executionRunId) ?: return
+        if (existing.status == ExecutionRunStatus.QUEUED) {
+            executionRunRepository.upsertRun(existing.copy(status = ExecutionRunStatus.RUNNING))
+        }
+    }
+
     private suspend fun persistStepSuccess(
         control: ChainControl,
         plan: StepExecutionPlan,
@@ -1027,9 +1050,12 @@ class TaskChainExecutor(
                 )
             )
             taskChainRepository.saveRun(transitioned, templateId = null)
-            control.publishLocked(transitioned, streamingText = "")
             if (transitioned.status == TaskChainRunStatus.COMPLETED) {
+                control.isLoopExecuting = false
+                control.publishLocked(transitioned, isPauseDeferred = false, streamingText = "")
                 control.completeWithLocked(transitioned)
+            } else {
+                control.publishLocked(transitioned, streamingText = "")
             }
             transitioned
         }
@@ -1049,47 +1075,51 @@ class TaskChainExecutor(
         latestUsage: TokenUsage
     ) {
         val safeError = error.sanitize()
-        val failedAt = maxOf(clock.nowEpochMs(), plan.execStartedAtEpochMs, plan.chainCreatedAtEpochMs)
-        val latencyMs = (failedAt - plan.execStartedAtEpochMs).coerceAtLeast(0L)
+        withContext(NonCancellable) {
+            val failedAt = maxOf(clock.nowEpochMs(), plan.execStartedAtEpochMs, plan.chainCreatedAtEpochMs)
+            val latencyMs = (failedAt - plan.execStartedAtEpochMs).coerceAtLeast(0L)
 
-        executionRunRepository.upsertRun(
-            ExecutionRun(
-                id = plan.executionRunId,
-                kind = ExecutionKind.TASK_CHAIN_STEP,
-                providerId = plan.definition.providerId,
-                modelId = plan.definition.modelId,
-                idempotencyKey = plan.idempotencyKey,
-                status = ExecutionRunStatus.FAILED,
-                latencyMs = latencyMs,
-                usage = latestUsage,
-                error = safeError,
-                startedAtEpochMs = plan.execStartedAtEpochMs,
-                endedAtEpochMs = failedAt
-            )
-        )
-        executionRunRepository.appendEvent(
-            ExecutionEventRecord(
-                executionRunId = plan.executionRunId,
-                eventType = "FAILED",
-                detailSanitized = "chain=${plan.runId.value} stepIndex=${plan.stepIndex} category=${safeError.category}",
-                timestampEpochMs = failedAt
-            )
-        )
-
-        control.mutex.withLock {
-            val current = taskChainRepository.getRun(plan.runId) ?: return@withLock
-            val res = TaskChainStateMachine.transition(
-                current,
-                TaskChainEvent.StepFailed(
-                    stepIndex = plan.stepIndex,
+            executionRunRepository.upsertRun(
+                ExecutionRun(
+                    id = plan.executionRunId,
+                    kind = ExecutionKind.TASK_CHAIN_STEP,
+                    providerId = plan.definition.providerId,
+                    modelId = plan.definition.modelId,
+                    idempotencyKey = plan.idempotencyKey,
+                    status = ExecutionRunStatus.FAILED,
+                    latencyMs = latencyMs,
+                    usage = latestUsage,
                     error = safeError,
-                    atEpochMs = maxOf(failedAt, current.createdAtEpochMs)
+                    startedAtEpochMs = plan.execStartedAtEpochMs,
+                    endedAtEpochMs = failedAt
                 )
             )
-            if (res is TaskChainTransitionResult.Allowed) {
-                taskChainRepository.saveRun(res.state, templateId = null)
-                control.publishLocked(res.state, isPauseDeferred = false, streamingText = "")
-                control.completeWithLocked(res.state)
+            executionRunRepository.appendEvent(
+                ExecutionEventRecord(
+                    executionRunId = plan.executionRunId,
+                    eventType = "FAILED",
+                    detailSanitized = "chain=${plan.runId.value} stepIndex=${plan.stepIndex} category=${safeError.category}",
+                    timestampEpochMs = failedAt
+                )
+            )
+
+            control.mutex.withLock {
+                val current = taskChainRepository.getRun(plan.runId) ?: return@withLock
+                val res = TaskChainStateMachine.transition(
+                    current,
+                    TaskChainEvent.StepFailed(
+                        stepIndex = plan.stepIndex,
+                        error = safeError,
+                        atEpochMs = maxOf(failedAt, current.createdAtEpochMs)
+                    )
+                )
+                if (res is TaskChainTransitionResult.Allowed) {
+                    taskChainRepository.saveRun(res.state, templateId = null)
+                    control.isLoopExecuting = false
+                    control.pauseRequested = false
+                    control.publishLocked(res.state, isPauseDeferred = false, streamingText = "")
+                    control.completeWithLocked(res.state)
+                }
             }
         }
         emitEvent(TaskChainRuntimeEvent.StepFailed(plan.runId, plan.stepIndex, safeError))
@@ -1117,10 +1147,13 @@ class TaskChainExecutor(
         if (res is TaskChainTransitionResult.Allowed) {
             taskChainRepository.saveRun(res.state, templateId = null)
             control.pendingTruncation = null
+            control.pauseRequested = false
+            control.isLoopExecuting = false
             control.publishLocked(res.state, isPauseDeferred = false, pendingTruncation = null, streamingText = "")
             control.completeWithLocked(res.state)
             emitEvent(TaskChainRuntimeEvent.Canceled(runId, current.currentStepIndex))
         } else {
+            control.isLoopExecuting = false
             control.completeWithLocked(current)
         }
     }
@@ -1211,11 +1244,44 @@ class TaskChainExecutor(
             }
         }
 
+    private suspend fun <T> withIdleChainLock(
+        runId: TaskChainRunId,
+        block: suspend (ChainControl, TaskChainRunState) -> T
+    ): T {
+        while (true) {
+            val persisted = taskChainRepository.getRun(runId)
+                ?: throw IllegalArgumentException("TaskChainRun '${runId.value}' tidak ditemukan.")
+            val control = getOrCreateControl(runId, persisted)
+            val jobToDrain: Job? = control.mutex.withLock {
+                if (control.isLoopExecuting) {
+                    throw IllegalStateException("TaskChain '${runId.value}' sedang aktif berjalan.")
+                }
+                val prev = control.activeJob
+                if (prev != null && prev.isActive) {
+                    prev
+                } else {
+                    val current = taskChainRepository.getRun(runId)
+                        ?: throw IllegalArgumentException("TaskChainRun '${runId.value}' tidak ditemukan.")
+                    return block(control, current)
+                }
+            }
+            jobToDrain?.join()
+        }
+    }
+
     private suspend fun getOrCreateControl(
         runId: TaskChainRunId,
         initialState: TaskChainRunState
     ): ChainControl = registryMutex.withLock {
         controls.getOrPut(runId) { ChainControl(this, initialState) }
+    }
+
+    private suspend fun evictControlIfMatch(runId: TaskChainRunId, control: ChainControl) {
+        registryMutex.withLock {
+            if (controls[runId] === control) {
+                controls.remove(runId)
+            }
+        }
     }
 
     private fun emitEvent(event: TaskChainRuntimeEvent) {
@@ -1245,7 +1311,9 @@ class TaskChainExecutor(
         val mutex = Mutex()
         var activeJob: Job? = null
         var currentStepJob: Job? = null
+        var isLoopExecuting: Boolean = false
         var pauseRequested: Boolean = false
+        @Volatile
         var cancelRequested: Boolean = false
         var pendingTruncation: PendingTruncationState? = null
         private var completionDeferred: CompletableDeferred<TaskChainRunState> = CompletableDeferred()
@@ -1290,9 +1358,12 @@ class TaskChainExecutor(
         }
 
         fun publishStreamingTextIfMatch(runId: TaskChainRunId, text: String) {
-            val cur = _snapshotFlow.value
-            if (cur.runState.runId == runId) {
-                _snapshotFlow.value = cur.copy(activeStepStreamingText = text)
+            _snapshotFlow.update { cur ->
+                if (cur.runState.runId == runId) {
+                    cur.copy(activeStepStreamingText = text)
+                } else {
+                    cur
+                }
             }
         }
 

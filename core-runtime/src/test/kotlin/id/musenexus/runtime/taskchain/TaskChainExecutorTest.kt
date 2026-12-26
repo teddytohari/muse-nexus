@@ -40,8 +40,11 @@ import id.musenexus.runtime.testProviderConfig
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -639,5 +642,69 @@ class TaskChainExecutorTest {
         assertEquals(TaskChainRunStatus.FAILED, result.status)
         assertEquals(TaskChainStepStatus.FAILED, result.steps[0].status)
         assertEquals("PROVIDER_CONFIG_NOT_FOUND", result.steps[0].error?.providerErrorCode)
+    }
+
+    @Test
+    fun immediateCancelBeforeLoopDispatchAndEventDrivenTruncationApproveWorkWithoutRace() = runBlocking {
+        val env = setupBaseEnv()
+        val adapter = ScriptedProviderAdapter { _, _, req ->
+            if (req.modelId.value == "m0") {
+                flow {
+                    emit(StreamEvent.TextDelta("Z".repeat(80)))
+                    emit(StreamEvent.Completed(FinishReason.STOP, TokenUsage.unavailable()))
+                }
+            } else {
+                flow {
+                    emit(StreamEvent.TextDelta("done:${req.messages.single().content.length}"))
+                    emit(StreamEvent.Completed(FinishReason.STOP, TokenUsage.unavailable()))
+                }
+            }
+        }
+        val executor = TaskChainExecutor(
+            providerClient = buildVaultClient(env.vault, env.cfg to adapter),
+            resourceBudgetManager = env.budget,
+            taskChainRepository = env.chainRepo,
+            executionRunRepository = env.execRepo,
+            providerConfigRepository = env.provRepo,
+            clock = FakeRuntimeClock(),
+            idGenerator = SequentialIdGenerator()
+        )
+
+        // 1. Pre-dispatch immediate cancel right after startRun
+        val preCancelRun = executor.createRun(
+            templateNameSnapshot = "PreCancel",
+            initialInput = "go",
+            steps = listOf(
+                TaskChainStepDefinition(0, AgentId("a0"), "A0", env.cfg.id, ModelId("m0"), "{{initial_input}}")
+            ),
+            runId = TaskChainRunId("chain-precancel")
+        )
+        val preHandle = executor.startRun(this, preCancelRun.runId)
+        val canceledImmediate = preHandle.cancel()
+        assertNotNull(canceledImmediate)
+        assertEquals(TaskChainRunStatus.CANCELED, canceledImmediate!!.status)
+
+        // 2. React immediately to TruncationApprovalRequired event without hitting activeJob teardown race
+        val raceRun = executor.createRun(
+            templateNameSnapshot = "EventRace",
+            initialInput = "go",
+            steps = listOf(
+                TaskChainStepDefinition(0, AgentId("a0"), "A0", env.cfg.id, ModelId("m0"), "{{initial_input}}"),
+                TaskChainStepDefinition(1, AgentId("a1"), "A1", env.cfg.id, ModelId("m1"), "{{prev_output}}")
+            ),
+            runId = TaskChainRunId("chain-event-race"),
+            maxHandoffChars = 30
+        )
+        val truncDeferred = async(start = CoroutineStart.UNDISPATCHED) {
+            executor.events.first {
+                it is TaskChainRuntimeEvent.TruncationApprovalRequired && it.runId == raceRun.runId
+            }
+        }
+        executor.startRun(this, raceRun.runId)
+        truncDeferred.await()
+
+        val completed = executor.approveTruncation(this, raceRun.runId, "teddy").awaitCompletion()
+        assertEquals(TaskChainRunStatus.COMPLETED, completed.status)
+        assertEquals(0, env.budget.state.value.activeRunsCount)
     }
 }
