@@ -52,7 +52,7 @@ class ProviderAndSettingsViewModelTest {
     @Test
     fun providerEditorSavesKeyToVaultZeroesCallerBufferAndTracksHonestQualification() = runTest(testDispatcher) {
         val container = FakeAppContainer()
-        val vm = ProviderEditorViewModel(container, editingProviderId = null)
+        val vm = ProviderEditorViewModel(container, existingProviderId = null)
         advanceUntilIdle()
 
         vm.onAdapterTypeSelected(AdapterType.OPENAI)
