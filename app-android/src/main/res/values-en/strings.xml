@@ -121,7 +121,7 @@
     <string name="agent_temperature_unsupported">This provider/model does not declare temperature support.</string>
     <string name="agent_max_tokens_label">Max Output Tokens (optional)</string>
     <string name="agent_delete_title">Delete Agent?</string>
-    <string name="agent_delete_msg">This Agent profile will be deleted. Existing conversations retain their name snapshot.</string>
+    <string name="agent_delete_msg">An agent cannot be deleted while referenced by existing conversations, broadcasts, or TaskChain templates.</string>
 
     <!-- SCR-09 Provider Registry -->
     <string name="providers_title">Provider Registry</string>

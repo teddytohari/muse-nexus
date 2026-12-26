@@ -374,6 +374,8 @@ class SettingsExportManager(
                     templatesSkipped = tSkipped
                 )
             }
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
         } catch (ex: Exception) {
             return ImportResult.Invalid("Import failed transactionally (${ex.message ?: "database constraint error"})")
         }

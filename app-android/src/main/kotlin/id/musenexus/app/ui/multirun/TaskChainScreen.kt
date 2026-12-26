@@ -252,7 +252,14 @@ fun TaskChainScreen(
                                         Text(stringResource(R.string.action_pause))
                                     }
                                 }
-                                if (run.status == TaskChainRunStatus.PAUSED || run.status == TaskChainRunStatus.PENDING) {
+                                if (run.status == TaskChainRunStatus.PENDING) {
+                                    Button(onClick = viewModel::startExistingChain) {
+                                        Text(stringResource(R.string.chain_start))
+                                    }
+                                }
+                                val canResumeInterrupted = run.status == TaskChainRunStatus.INTERRUPTED &&
+                                    run.steps.getOrNull(run.currentStepIndex)?.status == TaskChainStepStatus.PENDING
+                                if (run.status == TaskChainRunStatus.PAUSED || canResumeInterrupted) {
                                     Button(onClick = viewModel::resumeChain) {
                                         Text(stringResource(R.string.action_resume))
                                     }

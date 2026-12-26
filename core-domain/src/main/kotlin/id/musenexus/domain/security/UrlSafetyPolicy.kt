@@ -80,6 +80,7 @@ object UrlSafetyPolicy {
         for (i in 0 until 4) {
             val part = parts[i]
             if (part.isEmpty() || part.length > 3 || !part.all { it.isDigit() }) return null
+            if (part.length > 1 && part[0] == '0') return null
             val value = part.toIntOrNull() ?: return null
             if (value !in 0..255) return null
             octets[i] = value

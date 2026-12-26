@@ -181,4 +181,45 @@ class ProviderAndSettingsViewModelTest {
         assertEquals(3, container.appPreferencesRepository.preferences.first().defaultMaxConcurrency)
         assertEquals(3, container.resourceBudgetManager.state.value.config.userMaxConcurrency)
     }
+
+    @Test
+    fun duplicateProviderIdRejectedWithoutOverwritingVaultRefAndDistinctIdsHashSeparately() = runTest(testDispatcher) {
+        val container = FakeAppContainer()
+
+        // Create first provider with key
+        val firstVm = ProviderEditorViewModel(container, existingProviderId = null)
+        advanceUntilIdle()
+        firstVm.onProviderIdChange("my.openai")
+        firstVm.onDisplayNameChange("First OpenAI")
+        firstVm.onBaseUrlChange("https://api.openai.com/v1")
+        firstVm.save(("sk-" + "FirstKey" + "1234567890" + "AAAA").toCharArray(), navigateBackOnSuccess = false)
+        advanceUntilIdle()
+        val firstRef = container.providerConfigRepository.getById(ProviderId("my.openai"))!!.credentialRef!!
+        assertTrue(container.secretVault.exists(firstRef))
+
+        // Attempt creating a "new" provider with same ID and no key -> MUST be rejected cleanly
+        val dupVm = ProviderEditorViewModel(container, existingProviderId = null)
+        advanceUntilIdle()
+        dupVm.onProviderIdChange("my.openai")
+        dupVm.onDisplayNameChange("Should Fail")
+        dupVm.onBaseUrlChange("https://api.openai.com/v1")
+        dupVm.save(null, navigateBackOnSuccess = false)
+        advanceUntilIdle()
+        assertTrue(dupVm.uiState.value.feedbackIsError)
+        assertEquals(firstRef, container.providerConfigRepository.getById(ProviderId("my.openai"))!!.credentialRef)
+
+        // Create second provider differing only in punctuation -> distinct SHA-256 Vault alias!
+        val secondVm = ProviderEditorViewModel(container, existingProviderId = null)
+        advanceUntilIdle()
+        secondVm.onProviderIdChange("my_openai")
+        secondVm.onDisplayNameChange("Second OpenAI")
+        secondVm.onBaseUrlChange("https://api.openai.com/v1")
+        secondVm.save(("sk-" + "SecondKey" + "1234567890" + "BBBB").toCharArray(), navigateBackOnSuccess = false)
+        advanceUntilIdle()
+        val secondRef = container.providerConfigRepository.getById(ProviderId("my_openai"))!!.credentialRef!!
+
+        assertTrue(firstRef != secondRef)
+        assertEquals("••••AAAA", container.secretVault.getFingerprint(firstRef))
+        assertEquals("••••BBBB", container.secretVault.getFingerprint(secondRef))
+    }
 }

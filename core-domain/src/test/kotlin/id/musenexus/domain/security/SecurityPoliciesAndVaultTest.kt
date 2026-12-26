@@ -115,6 +115,7 @@ class SecurityPoliciesAndVaultTest {
         assertTrue(UrlSafetyPolicy.validateBaseUrl("https://api.openai.com#frag", false) is UrlValidationResult.Invalid)
         assertTrue(UrlSafetyPolicy.validateBaseUrl("not-a-url", false) is UrlValidationResult.Invalid)
         assertTrue(UrlSafetyPolicy.validateBaseUrl("http://192.168.999.1:11434", true) is UrlValidationResult.Invalid)
+        assertTrue(UrlSafetyPolicy.validateBaseUrl("http://010.0.0.1:11434", true) is UrlValidationResult.Invalid)
     }
 
     @Test
@@ -123,7 +124,7 @@ class SecurityPoliciesAndVaultTest {
         val fakeOpenAiLike = "sk-proj-" + "A1b2C3d4E5f6G7h8I9j0"
         val fakeGeminiLike = "AIza" + "SyFakeTestValue123456789012345"
         val input = """
-            Failed calling https://example.test/v1/stream?api_key=querySecret123&mode=sse
+            Failed calling https://example.test/v1/stream?api_key=querySecret123&apikey=altQuerySecret456&mode=sse
             Authorization: Bearer $fakeActiveSecret
             "x-api-key": "$fakeOpenAiLike"
             x-goog-api-key: $fakeGeminiLike
@@ -134,6 +135,7 @@ class SecurityPoliciesAndVaultTest {
 
         assertFalse(redacted.contains(fakeActiveSecret))
         assertFalse(redacted.contains("querySecret123"))
+        assertFalse(redacted.contains("altQuerySecret456"))
         assertFalse(redacted.contains(fakeOpenAiLike))
         assertFalse(redacted.contains(fakeGeminiLike))
         assertFalse(redacted.contains("abcDEF12345"))

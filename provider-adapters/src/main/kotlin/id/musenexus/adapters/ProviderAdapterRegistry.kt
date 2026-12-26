@@ -47,6 +47,7 @@ data class ModelDiscoveryResult(
 class ProviderAdapterRegistry(
     val capabilityRegistry: ProviderCapabilityRegistry = ProviderCapabilityRegistry()
 ) {
+    private val lock = Any()
     private val providers = linkedMapOf<ProviderId, RegisteredProvider>()
     private val modelCatalogs = mutableMapOf<ProviderId, LinkedHashMap<ModelId, ModelInfo>>()
 
@@ -58,7 +59,7 @@ class ProviderAdapterRegistry(
         liveVerifiedAtEpochMs: Long? = null,
         liveVerifiedModelId: ModelId? = null,
         initialModels: List<ModelInfo> = emptyList()
-    ) {
+    ) = synchronized(lock) {
         require(!providers.containsKey(providerId)) {
             "Provider ID '${providerId.value}' is already registered"
         }
@@ -88,18 +89,19 @@ class ProviderAdapterRegistry(
         modelCatalogs[providerId] = catalog
     }
 
-    fun get(providerId: ProviderId): RegisteredProvider? = providers[providerId]
+    fun get(providerId: ProviderId): RegisteredProvider? = synchronized(lock) { providers[providerId] }
 
-    fun getByAdapterType(adapterType: AdapterType): RegisteredProvider? =
+    fun getByAdapterType(adapterType: AdapterType): RegisteredProvider? = synchronized(lock) {
         providers.values.firstOrNull { it.adapter.adapterType == adapterType }
+    }
 
-    fun listAll(): List<RegisteredProvider> = providers.values.toList()
+    fun listAll(): List<RegisteredProvider> = synchronized(lock) { providers.values.toList() }
 
     fun markVerifiedLive(
         providerId: ProviderId,
         verifiedAtEpochMs: Long,
         verifiedModelId: ModelId
-    ) {
+    ) = synchronized(lock) {
         val existing = providers[providerId]
             ?: throw IllegalArgumentException("Unknown provider ID '${providerId.value}'")
         val updated = existing.copy(
@@ -117,24 +119,24 @@ class ProviderAdapterRegistry(
         }
     }
 
-    fun resetQualification(providerId: ProviderId) {
-        val existing = providers[providerId] ?: return
+    fun resetQualification(providerId: ProviderId) = synchronized(lock) {
+        val existing = providers[providerId] ?: return@synchronized
         val updated = existing.copy(
             qualificationStatus = CapabilityQualificationStatus.UNQUALIFIED,
             liveVerifiedAtEpochMs = null,
             liveVerifiedModelId = null
         )
         providers[providerId] = updated
-        recomputeAdapterCapabilityStatus(existing.adapter.adapterType)
+        recomputeAdapterCapabilityStatusLocked(existing.adapter.adapterType)
     }
 
-    fun unregister(providerId: ProviderId) {
-        val removed = providers.remove(providerId) ?: return
+    fun unregister(providerId: ProviderId) = synchronized(lock) {
+        val removed = providers.remove(providerId) ?: return@synchronized
         modelCatalogs.remove(providerId)
-        recomputeAdapterCapabilityStatus(removed.adapter.adapterType)
+        recomputeAdapterCapabilityStatusLocked(removed.adapter.adapterType)
     }
 
-    private fun recomputeAdapterCapabilityStatus(adapterType: AdapterType) {
+    private fun recomputeAdapterCapabilityStatusLocked(adapterType: AdapterType) {
         val currentEntry = capabilityRegistry.get(adapterType) ?: return
         val highestRemaining = providers.values
             .filter { it.adapter.adapterType == adapterType }
@@ -145,11 +147,13 @@ class ProviderAdapterRegistry(
         )
     }
 
-    fun getCatalog(providerId: ProviderId): List<ModelInfo> =
+    fun getCatalog(providerId: ProviderId): List<ModelInfo> = synchronized(lock) {
         modelCatalogs[providerId]?.values?.toList().orEmpty()
+    }
 
-    fun getModel(providerId: ProviderId, modelId: ModelId): ModelInfo? =
+    fun getModel(providerId: ProviderId, modelId: ModelId): ModelInfo? = synchronized(lock) {
         modelCatalogs[providerId]?.get(modelId)
+    }
 
     /**
      * Merges newly discovered models into the provider catalog without deleting existing entries.
@@ -159,7 +163,7 @@ class ProviderAdapterRegistry(
     fun mergeDiscoveredModels(
         providerId: ProviderId,
         discovered: List<ModelInfo>
-    ): ModelDiscoveryResult {
+    ): ModelDiscoveryResult = synchronized(lock) {
         val catalog = modelCatalogs[providerId]
             ?: throw IllegalArgumentException("Unknown provider ID '${providerId.value}'")
 
@@ -182,7 +186,7 @@ class ProviderAdapterRegistry(
         }
 
         val retainedCount = catalog.keys.count { it !in discoveredIds }
-        return ModelDiscoveryResult(
+        ModelDiscoveryResult(
             discovered = discovered,
             catalogSnapshot = catalog.values.toList(),
             addedCount = addedCount,

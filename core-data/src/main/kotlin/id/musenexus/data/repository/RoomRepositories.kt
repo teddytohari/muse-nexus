@@ -184,9 +184,11 @@ class RoomTaskChainRepository(
 
     override fun observeTemplates(): Flow<List<TaskChainTemplate>> =
         dao.observeTemplates().map { entities ->
-            entities.map { entity ->
-                val steps = dao.getTemplateSteps(entity.id)
-                mapTaskChainTemplate(entity, steps)
+            database.withTransaction {
+                entities.mapNotNull { entity ->
+                    val steps = dao.getTemplateSteps(entity.id)
+                    if (steps.isEmpty()) null else mapTaskChainTemplate(entity, steps)
+                }
             }
         }
 
@@ -208,9 +210,11 @@ class RoomTaskChainRepository(
 
     override fun observeRuns(): Flow<List<TaskChainRunState>> =
         dao.observeRuns().map { entities ->
-            entities.map { entity ->
-                val steps = dao.getRunSteps(entity.id)
-                mapTaskChainRun(entity, steps)
+            database.withTransaction {
+                entities.mapNotNull { entity ->
+                    val steps = dao.getRunSteps(entity.id)
+                    if (steps.isEmpty()) null else mapTaskChainRun(entity, steps)
+                }
             }
         }
 

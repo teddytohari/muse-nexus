@@ -507,6 +507,30 @@ class NexusDatabaseAndRepositoryTest {
     }
 
     @Test
+    fun queuedBroadcastItemsAreMarkedInterruptedDuringRecovery() = runTest {
+        val (_, agent) = seedProviderAndAgent()
+        val bc = BroadcastRun(
+            id = BroadcastRunId("bc_queued_recovery"),
+            prompt = "Multi target",
+            status = BroadcastRunStatus.RUNNING,
+            maxConcurrency = 1,
+            createdAtEpochMs = 7_000L
+        )
+        broadcastRepo.saveRunWithItems(
+            bc,
+            listOf(
+                BroadcastItem("bi_done", bc.id, agent.id, null, BroadcastItemStatus.SUCCEEDED, "ok", null, 0),
+                BroadcastItem("bi_queued", bc.id, agent.id, null, BroadcastItemStatus.QUEUED, "", null, 1)
+            )
+        )
+
+        assertEquals(1, broadcastRepo.markInFlightBroadcastsInterrupted(8_000L))
+        val items = broadcastRepo.getItems(bc.id)
+        assertEquals(BroadcastItemStatus.SUCCEEDED, items.first { it.id == "bi_done" }.status)
+        assertEquals(BroadcastItemStatus.INTERRUPTED, items.first { it.id == "bi_queued" }.status)
+    }
+
+    @Test
     fun databaseVersionIsExplicitAndHasNoDestructiveFallbackMigrationRegistry() {
         assertEquals(1, NexusDatabase.SCHEMA_VERSION)
         assertEquals(0, NexusMigrations.ALL_MIGRATIONS.size)

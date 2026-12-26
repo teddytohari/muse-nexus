@@ -285,4 +285,13 @@ class ChatAndMultiRunViewModelTest {
         assertEquals(TaskChainRunStatus.COMPLETED, run!!.status)
         assertEquals("output-step-2-ok", run.steps[1].outputText)
     }
+
+    @Test
+    fun blankConversationIdShowsSafeErrorWithoutCrashing() = runTest(testDispatcher) {
+        val container = FakeAppContainer()
+        val vm = ChatDetailViewModel(container, "   ")
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.isLoading)
+        assertNotNull(vm.uiState.value.generalError)
+    }
 }

@@ -97,7 +97,7 @@ interface BroadcastDao {
     @Query("UPDATE broadcast_runs SET status = :status, completedAtEpochMs = :completedAtEpochMs WHERE id = :id")
     suspend fun updateRunStatus(id: String, status: String, completedAtEpochMs: Long?)
 
-    @Query("UPDATE broadcast_items SET status = 'INTERRUPTED' WHERE status IN ('RUNNING', 'STREAMING')")
+    @Query("UPDATE broadcast_items SET status = 'INTERRUPTED' WHERE status IN ('QUEUED', 'RUNNING', 'STREAMING')")
     suspend fun markInFlightItemsInterrupted(): Int
 
     @Query(

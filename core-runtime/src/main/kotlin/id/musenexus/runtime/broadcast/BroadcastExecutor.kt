@@ -449,31 +449,38 @@ class BroadcastExecutor(
         }
 
         override suspend fun retryTarget(targetId: String) {
-            val jobToStart: Job? = stateMutex.withLock {
-                val target = targetDefs[targetId]
-                    ?: throw IllegalArgumentException("Unknown broadcast target '$targetId'")
-                val current = snapshots[targetId]
-                    ?: throw IllegalArgumentException("Missing snapshot for target '$targetId'")
-                if (current.status != BroadcastItemStatus.FAILED &&
-                    current.status != BroadcastItemStatus.INTERRUPTED &&
-                    current.status != BroadcastItemStatus.CANCELED
-                ) {
-                    return@withLock null
+            val jobToStart: Job? = registryMutex.withLock {
+                val activeOwner = activeSessions[broadcastRunId]
+                if (activeOwner != null && activeOwner !== this && activeOwner.hasActiveJobs()) {
+                    throw IllegalStateException("Broadcast '${broadcastRunId.value}' sedang dijalankan oleh sesi lain.")
                 }
-                cancelAllRequested = false
-                snapshots[targetId] = current.copy(
-                    status = BroadcastItemStatus.QUEUED,
-                    outputText = "",
-                    reasoningText = "",
-                    error = null,
-                    usage = TokenUsage.unavailable(),
-                    executionRunId = null,
-                    persistedErrorCode = null
-                )
-                persistAndPublishLocked()
-                val job = launchTargetInternalLocked(target)
-                targetJobs[targetId] = job
-                job
+                stateMutex.withLock {
+                    val target = targetDefs[targetId]
+                        ?: throw IllegalArgumentException("Unknown broadcast target '$targetId'")
+                    val current = snapshots[targetId]
+                        ?: throw IllegalArgumentException("Missing snapshot for target '$targetId'")
+                    if (current.status != BroadcastItemStatus.FAILED &&
+                        current.status != BroadcastItemStatus.INTERRUPTED &&
+                        current.status != BroadcastItemStatus.CANCELED
+                    ) {
+                        return@withLock null
+                    }
+                    activeSessions[broadcastRunId] = this
+                    cancelAllRequested = false
+                    snapshots[targetId] = current.copy(
+                        status = BroadcastItemStatus.QUEUED,
+                        outputText = "",
+                        reasoningText = "",
+                        error = null,
+                        usage = TokenUsage.unavailable(),
+                        executionRunId = null,
+                        persistedErrorCode = null
+                    )
+                    persistAndPublishLocked()
+                    val job = launchTargetInternalLocked(target)
+                    targetJobs[targetId] = job
+                    job
+                }
             }
             jobToStart?.start()
         }

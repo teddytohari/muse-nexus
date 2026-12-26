@@ -121,7 +121,7 @@
     <string name="agent_temperature_unsupported">Provider/model ini belum menyatakan dukungan temperature.</string>
     <string name="agent_max_tokens_label">Max Output Tokens (opsional)</string>
     <string name="agent_delete_title">Hapus Agent?</string>
-    <string name="agent_delete_msg">Profil Agent ini akan dihapus. Percakapan lama yang memakai snapshot nama tetap aman.</string>
+    <string name="agent_delete_msg">Agent tidak dapat dihapus jika masih direferensikan oleh percakapan, Broadcast, atau template TaskChain.</string>
 
     <!-- SCR-09 Provider Registry -->
     <string name="providers_title">Provider Registry</string>

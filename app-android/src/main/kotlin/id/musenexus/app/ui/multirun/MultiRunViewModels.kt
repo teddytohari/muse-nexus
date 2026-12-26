@@ -672,6 +672,29 @@ class TaskChainViewModel(
         }
     }
 
+    fun startExistingChain() {
+        val runId = _uiState.value.activeRunState?.runId ?: return
+        if (_uiState.value.isStarting) return
+        _uiState.update { it.copy(isStarting = true, errorMessage = null) }
+        viewModelScope.launch {
+            try {
+                ensureProvidersForActiveRun()
+                val exec = container.taskChainExecutor.startRun(viewModelScope, runId)
+                _uiState.update { it.copy(isStarting = false) }
+                observeExecution(exec)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (ex: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isStarting = false,
+                        errorMessage = RedactionPolicy.redact(ex.message ?: "Gagal memulai TaskChain.")
+                    )
+                }
+            }
+        }
+    }
+
     fun resumeChain() {
         val runId = _uiState.value.activeRunState?.runId ?: return
         viewModelScope.launch {

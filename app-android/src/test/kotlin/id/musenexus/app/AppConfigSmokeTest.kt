@@ -14,7 +14,7 @@ class AppConfigSmokeTest {
     @Test
     fun debugBuildConfigUsesExpectedApplicationIdAndVersion() {
         assertTrue(BuildConfig.APPLICATION_ID.startsWith(AppIdentity.PACKAGE_NAMESPACE))
-        assertEquals("0.5.0-batch5", BuildConfig.VERSION_NAME)
+        assertEquals("0.1.0-mvp", BuildConfig.VERSION_NAME)
     }
 
     @Test

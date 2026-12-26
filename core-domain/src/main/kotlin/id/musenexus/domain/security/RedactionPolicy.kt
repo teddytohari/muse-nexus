@@ -23,7 +23,7 @@ object RedactionPolicy {
     )
 
     private val QUERY_PARAM_REGEX = Regex(
-        """(?i)([?&](?:key|api_key|token|access_token|secret|client_secret)=)([^&\s#"']+)"""
+        """(?i)([?&](?:key|apikey|api_key|token|access_token|secret|client_secret)=)([^&\s#"']+)"""
     )
 
     private val BEARER_TOKEN_REGEX = Regex(

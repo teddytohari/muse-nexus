@@ -133,23 +133,39 @@ class ChatListViewModel(
 
     fun createConversation(agent: AgentProfile, onCreated: (String) -> Unit) {
         viewModelScope.launch {
-            val now = System.currentTimeMillis()
-            val convId = ConversationId("conv_${UUID.randomUUID()}")
-            val conv = Conversation(
-                id = convId,
-                title = "Chat ${agent.name}",
-                agentId = agent.id,
-                createdAtEpochMs = now,
-                updatedAtEpochMs = now
-            )
-            container.conversationRepository.upsertConversation(conv)
-            onCreated(convId.value)
+            try {
+                val now = System.currentTimeMillis()
+                val convId = ConversationId("conv_${UUID.randomUUID()}")
+                val conv = Conversation(
+                    id = convId,
+                    title = "Chat ${agent.name}",
+                    agentId = agent.id,
+                    createdAtEpochMs = now,
+                    updatedAtEpochMs = now
+                )
+                container.conversationRepository.upsertConversation(conv)
+                onCreated(convId.value)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (ex: Exception) {
+                _uiState.update {
+                    it.copy(errorMessage = RedactionPolicy.redact(ex.message ?: "Gagal membuat percakapan baru."))
+                }
+            }
         }
     }
 
     fun deleteConversation(id: ConversationId) {
         viewModelScope.launch {
-            container.conversationRepository.deleteConversation(id)
+            try {
+                container.conversationRepository.deleteConversation(id)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (ex: Exception) {
+                _uiState.update {
+                    it.copy(errorMessage = RedactionPolicy.redact(ex.message ?: "Gagal menghapus percakapan."))
+                }
+            }
         }
     }
 }
@@ -178,7 +194,8 @@ class ChatDetailViewModel(
     private val conversationIdValue: String
 ) : ViewModel() {
 
-    private val conversationId = ConversationId(conversationIdValue)
+    private val conversationId: ConversationId? =
+        conversationIdValue.trim().takeIf { it.isNotEmpty() }?.let(::ConversationId)
     private val _uiState = MutableStateFlow(ChatDetailUiState())
     val uiState: StateFlow<ChatDetailUiState> = _uiState.asStateFlow()
 
@@ -186,13 +203,20 @@ class ChatDetailViewModel(
     private var activeObserverJob: Job? = null
 
     init {
-        loadContextAndObserve()
+        if (conversationId == null) {
+            _uiState.update {
+                it.copy(isLoading = false, generalError = "ID percakapan tidak valid.")
+            }
+        } else {
+            loadContextAndObserve()
+        }
     }
 
     private fun loadContextAndObserve() {
+        val convId = conversationId ?: return
         viewModelScope.launch {
             try {
-                val conv = container.conversationRepository.getConversation(conversationId)
+                val conv = container.conversationRepository.getConversation(convId)
                 if (conv == null) {
                     _uiState.update { it.copy(isLoading = false, generalError = "Percakapan tidak ditemukan.") }
                     return@launch
@@ -250,7 +274,7 @@ class ChatDetailViewModel(
                 }
 
                 launch {
-                    container.conversationRepository.observeMessages(conversationId)
+                    container.conversationRepository.observeMessages(convId)
                         .catch { ex ->
                             _uiState.update {
                                 it.copy(generalError = RedactionPolicy.redact(ex.message ?: "Gagal memuat pesan."))
@@ -357,6 +381,7 @@ class ChatDetailViewModel(
             .map { ChatMessage(it.role, it.content) }
             .toMutableList()
 
+        val convId = conversationId ?: return
         val lastMsg = historyMessages.lastOrNull()
         val alreadyHasUserPrompt = lastMsg != null &&
             lastMsg.role == MessageRole.USER &&
@@ -364,33 +389,6 @@ class ChatDetailViewModel(
         if (persistUserMessage || !alreadyHasUserPrompt) {
             historyMessages.add(ChatMessage(MessageRole.USER, userText))
         }
-
-        val effectiveCaps = container.providerAdapterRegistry.resolveModelCapabilities(
-            providerId = providerCfg.id,
-            config = providerCfg,
-            modelId = ModelId(modelIdStr)
-        )
-
-        val execRunId = ExecutionRunId("chat_${UUID.randomUUID()}")
-        val idemKey = IdempotencyKey("idem_${UUID.randomUUID()}")
-        val request = ChatExecutionRequest(
-            executionRunId = execRunId,
-            idempotencyKey = idemKey,
-            providerConfig = providerCfg,
-            generationRequest = GenerationRequest(
-                idempotencyKey = idemKey,
-                modelId = ModelId(modelIdStr),
-                messages = historyMessages,
-                systemPrompt = if (effectiveCaps.supportsSystemPrompt) agent?.systemPrompt?.takeIf { it.isNotBlank() } else null,
-                temperature = if (effectiveCaps.supportsTemperature) agent?.temperature else null,
-                maxOutputTokens = agent?.maxOutputTokens,
-                stream = effectiveCaps.supportsStreaming
-            ),
-            conversationId = conversationId,
-            userMessageId = if (persistUserMessage) MessageId("msg_u_${UUID.randomUUID()}") else null,
-            assistantMessageId = MessageId("msg_a_${UUID.randomUUID()}"),
-            userPromptToPersist = if (persistUserMessage) userText else null
-        )
 
         _uiState.update {
             it.copy(
@@ -406,6 +404,31 @@ class ChatDetailViewModel(
         // Launch inside viewModelScope so leaving the screen cancels the HTTP call cleanly
         viewModelScope.launch {
             container.ensureAdapterRegistered(providerCfg)
+            val effectiveCaps = container.providerAdapterRegistry.resolveModelCapabilities(
+                providerId = providerCfg.id,
+                config = providerCfg,
+                modelId = ModelId(modelIdStr)
+            )
+            val execRunId = ExecutionRunId("chat_${UUID.randomUUID()}")
+            val idemKey = IdempotencyKey("idem_${UUID.randomUUID()}")
+            val request = ChatExecutionRequest(
+                executionRunId = execRunId,
+                idempotencyKey = idemKey,
+                providerConfig = providerCfg,
+                generationRequest = GenerationRequest(
+                    idempotencyKey = idemKey,
+                    modelId = ModelId(modelIdStr),
+                    messages = historyMessages,
+                    systemPrompt = if (effectiveCaps.supportsSystemPrompt) agent?.systemPrompt?.takeIf { it.isNotBlank() } else null,
+                    temperature = if (effectiveCaps.supportsTemperature) agent?.temperature else null,
+                    maxOutputTokens = agent?.maxOutputTokens,
+                    stream = effectiveCaps.supportsStreaming
+                ),
+                conversationId = convId,
+                userMessageId = if (persistUserMessage) MessageId("msg_u_${UUID.randomUUID()}") else null,
+                assistantMessageId = MessageId("msg_a_${UUID.randomUUID()}"),
+                userPromptToPersist = if (persistUserMessage) userText else null
+            )
             val exec = container.chatExecutionEngine.start(viewModelScope, request)
             activeExecution = exec
             activeObserverJob?.cancel()

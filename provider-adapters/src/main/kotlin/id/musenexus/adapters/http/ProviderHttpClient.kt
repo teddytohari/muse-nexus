@@ -157,7 +157,7 @@ class ProviderHttpClient(
         } catch (ex: CancellationException) {
             activeCallRef.get()?.cancel()
             throw ex
-        } catch (ex: Throwable) {
+        } catch (ex: Exception) {
             val latencyMs = elapsedMs(startNs)
             val error = NetworkErrorNormalizer.fromThrowable(ex, activeSecrets)
             logSafe(LogLevel.WARN, method, url, null, latencyMs, "error=${error.category}", activeSecrets)
@@ -255,7 +255,7 @@ class ProviderHttpClient(
         } catch (ex: CancellationException) {
             activeCallRef.get()?.cancel()
             throw ex
-        } catch (ex: Throwable) {
+        } catch (ex: Exception) {
             val latencyMs = elapsedMs(startNs)
             val error = NetworkErrorNormalizer.fromThrowable(ex, activeSecrets)
             logSafe(LogLevel.WARN, method, url, null, latencyMs, "stream_error=${error.category}", activeSecrets)

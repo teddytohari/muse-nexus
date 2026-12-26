@@ -320,6 +320,7 @@ class ChatExecutionEngine(
             )
 
             if (convId != null && assistantMsgId != null && conversationRepository != null) {
+                val assistantCreatedAtMs = maxOf(clock.nowEpochMs(), startedAtMs + 1L)
                 conversationRepository.appendMessage(
                     message = ConversationMessage(
                         id = assistantMsgId,
@@ -328,9 +329,9 @@ class ChatExecutionEngine(
                         content = "",
                         status = MessageStatus.PENDING,
                         executionRunId = runId,
-                        createdAtEpochMs = startedAtMs
+                        createdAtEpochMs = assistantCreatedAtMs
                     ),
-                    conversationUpdatedAtEpochMs = startedAtMs
+                    conversationUpdatedAtEpochMs = assistantCreatedAtMs
                 )
                 hasAssistantMsgPersisted = true
             }

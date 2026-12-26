@@ -248,6 +248,16 @@ class ProviderEditorViewModel(
                 }
 
                 val existingCfg = container.providerConfigRepository.getById(ProviderId(cleanId))
+                if (!snapshot.isEditingExisting && existingCfg != null) {
+                    _uiState.update {
+                        it.copy(
+                            isSaving = false,
+                            feedbackMessage = "Provider ID '$cleanId' sudah terdaftar. Ubah provider yang ada atau gunakan ID lain.",
+                            feedbackIsError = true
+                        )
+                    }
+                    return@launch
+                }
                 val keyReplaced = localSecretCopy != null && localSecretCopy.isNotEmpty()
                 val urlChanged = existingCfg != null && existingCfg.baseUrl != cleanUrl
 
@@ -468,7 +478,6 @@ class ProviderEditorViewModel(
         viewModelScope.launch {
             try {
                 val providerId = ProviderId(_uiState.value.providerId)
-                container.secretVault.delete(ref)
                 val cfg = container.providerConfigRepository.getById(providerId)
                 if (cfg != null) {
                     val models = container.providerConfigRepository.getCachedModels(cfg.id)
@@ -478,6 +487,7 @@ class ProviderEditorViewModel(
                         updatedAtEpochMs = System.currentTimeMillis()
                     )
                 }
+                container.secretVault.delete(ref)
                 container.providerAdapterRegistry.resetQualification(providerId)
                 existingCredentialRef = null
                 _uiState.update {
@@ -507,18 +517,27 @@ class ProviderEditorViewModel(
         viewModelScope.launch {
             try {
                 val providerId = ProviderId(id)
+                // Delete DB row FIRST so FK RESTRICT failure never wipes the user's Vault credential.
+                container.providerConfigRepository.delete(providerId)
                 existingCredentialRef?.let { ref ->
                     container.secretVault.delete(ref)
                 }
-                container.providerConfigRepository.delete(providerId)
                 container.providerAdapterRegistry.unregister(providerId)
                 _uiState.update { it.copy(deletedSuccessfully = true) }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (ex: Exception) {
+                val rawMsg = ex.message.orEmpty()
+                val friendly = if (rawMsg.contains("FOREIGN KEY", ignoreCase = true) ||
+                    ex.javaClass.simpleName.contains("Constraint", ignoreCase = true)
+                ) {
+                    "Provider tidak dapat dihapus karena masih digunakan oleh Agent atau riwayat eksekusi."
+                } else {
+                    RedactionPolicy.redact(rawMsg.ifBlank { "Gagal menghapus provider." })
+                }
                 _uiState.update {
                     it.copy(
-                        feedbackMessage = RedactionPolicy.redact(ex.message ?: "Gagal menghapus provider."),
+                        feedbackMessage = friendly,
                         feedbackIsError = true
                     )
                 }
@@ -527,8 +546,11 @@ class ProviderEditorViewModel(
     }
 
     private fun buildSafeCredentialAlias(providerId: String): String {
-        val safe = providerId.lowercase().replace(Regex("[^a-z0-9_-]"), "_").take(32)
-        return "key_${safe.ifEmpty { "provider" }}"
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(providerId.toByteArray(Charsets.UTF_8))
+        val hashSuffix = digest.take(4).joinToString("") { "%02x".format(it) }
+        val safe = providerId.lowercase().replace(Regex("[^a-z0-9_-]"), "_").take(40).ifEmpty { "provider" }
+        return "key_${safe}_$hashSuffix"
     }
 
     private fun defaultCapabilitiesFor(type: AdapterType): ProviderCapabilities =

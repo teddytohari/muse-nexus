@@ -12,8 +12,8 @@ android {
         applicationId = "id.musenexus.app"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 2
-        versionName = "0.5.0-batch5"
+        versionCode = 3
+        versionName = "0.1.0-mvp"
     }
 
     buildTypes {

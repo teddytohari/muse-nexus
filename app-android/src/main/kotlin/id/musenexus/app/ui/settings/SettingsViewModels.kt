@@ -263,8 +263,9 @@ class SettingsViewModel(
 
     fun saveDefaultHandoffChars() {
         val parsed = _uiState.value.handoffCharsText.trim().toIntOrNull()
-        if (parsed == null || parsed < 500) {
-            _uiState.update { it.copy(errorMessage = "Batas handoff default minimal 500 karakter.") }
+        val maxAllowed = id.musenexus.runtime.common.BoundedTextAccumulator.DEFAULT_MAX_PERSISTED_CHARS
+        if (parsed == null || parsed !in 500..maxAllowed) {
+            _uiState.update { it.copy(errorMessage = "Batas handoff default harus antara 500 sampai $maxAllowed karakter.") }
             return
         }
         updatePrefs(successNotice = "Batas handoff disimpan ($parsed karakter).") {

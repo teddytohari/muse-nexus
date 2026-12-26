@@ -27,6 +27,7 @@ class NetworkConnectivityMonitor(
     private val _isOnline = MutableStateFlow(checkCurrentlyOnline())
     override val isOnline: StateFlow<Boolean> = _isOnline.asStateFlow()
 
+    @Volatile
     private var registered = false
 
     private val callback = object : ConnectivityManager.NetworkCallback() {
@@ -49,7 +50,7 @@ class NetworkConnectivityMonitor(
             connectivityManager.registerDefaultNetworkCallback(callback)
             registered = true
             _isOnline.value = checkCurrentlyOnline()
-        } catch (_: SecurityException) {
+        } catch (_: RuntimeException) {
             _isOnline.value = true
         }
     }
