@@ -138,29 +138,21 @@ class TaskChainExecutorTest {
             )
         )
 
-        // Reject > 5 steps strictly
-        val sixTemplateId = TaskChainTemplateId("tpl-6")
-        env.agentRepo.upsert(
-            AgentProfile(
-                id = AgentId("agent-5"),
-                name = "Agent 5",
-                roleDescription = "Extra",
-                providerId = env.cfg.id,
-                modelId = ModelId("model-5"),
-                systemPrompt = "SYS-5",
-                updatedAtEpochMs = 1_000L
-            )
-        )
-        env.chainRepo.upsertTemplate(
+        // Reject > 5 steps strictly on both TaskChainTemplate and TaskChainExecutor.createRun
+        var templateSixRejected = false
+        try {
             TaskChainTemplate(
-                id = sixTemplateId,
+                id = TaskChainTemplateId("tpl-6"),
                 name = "Enam Langkah",
                 description = "Melebihi batas",
                 maxHandoffChars = 1_000,
                 steps = templateSteps + TaskChainTemplateStep("tstep-5", 5, AgentId("agent-5"), "{{prev_output}}"),
                 updatedAtEpochMs = 1_000L
             )
-        )
+        } catch (_: IllegalArgumentException) {
+            templateSixRejected = true
+        }
+        assertTrue("Expected >5 steps TaskChainTemplate to be rejected", templateSixRejected)
 
         val executor = TaskChainExecutor(
             providerClient = client,
@@ -174,13 +166,16 @@ class TaskChainExecutorTest {
             idGenerator = SequentialIdGenerator()
         )
 
-        var sixRejected = false
+        var createRunSixRejected = false
         try {
-            executor.createRunFromTemplate(sixTemplateId, "Topik")
+            val sixDefs = (0..TaskChainConstants.MAX_MVP_CHAIN_STEPS).map { idx ->
+                TaskChainStepDefinition(idx, AgentId("agent-$idx"), "Agent $idx", env.cfg.id, ModelId("m-$idx"), "Run")
+            }
+            executor.createRun("Enam Langkah", "Topik", sixDefs)
         } catch (_: IllegalArgumentException) {
-            sixRejected = true
+            createRunSixRejected = true
         }
-        assertTrue("Expected >5 steps template creation to be rejected", sixRejected)
+        assertTrue("Expected >5 steps executor.createRun to be rejected", createRunSixRejected)
 
         val runState = executor.createRunFromTemplate(
             templateId = templateId,
@@ -508,12 +503,13 @@ class TaskChainExecutorTest {
             ),
             runId = TaskChainRunId("chain-mid-crash")
         )
-        midStepCrash = (TaskChainStateMachine.transition(midStepCrash, TaskChainEvent.Start(1_000L)) as TaskChainTransitionResult.Allowed).state
+        val midTs = midStepCrash.createdAtEpochMs
+        midStepCrash = (TaskChainStateMachine.transition(midStepCrash, TaskChainEvent.Start(midTs)) as TaskChainTransitionResult.Allowed).state
         midStepCrash = (TaskChainStateMachine.transition(midStepCrash, TaskChainEvent.StepStarted(0, "hi", step0RunId)) as TaskChainTransitionResult.Allowed).state
-        midStepCrash = (TaskChainStateMachine.transition(midStepCrash, TaskChainEvent.StepSucceeded(0, "cached-out-0", 1_100L)) as TaskChainTransitionResult.Allowed).state
+        midStepCrash = (TaskChainStateMachine.transition(midStepCrash, TaskChainEvent.StepSucceeded(0, "cached-out-0", midTs + 100L)) as TaskChainTransitionResult.Allowed).state
         midStepCrash = (TaskChainStateMachine.transition(midStepCrash, TaskChainEvent.StepStarted(1, "cached-out-0", step1RunId)) as TaskChainTransitionResult.Allowed).state
         env.chainRepo.saveRun(midStepCrash, templateId = null)
-        env.chainRepo.markRunningChainsInterrupted(1_200L)
+        env.chainRepo.markRunningChainsInterrupted(midTs + 200L)
 
         var autoResumeRejected = false
         try {
@@ -541,11 +537,12 @@ class TaskChainExecutorTest {
             ),
             runId = TaskChainRunId("chain-inter-crash")
         )
-        var s = (TaskChainStateMachine.transition(interCrash, TaskChainEvent.Start(2_000L)) as TaskChainTransitionResult.Allowed).state
+        val interTs = interCrash.createdAtEpochMs
+        var s = (TaskChainStateMachine.transition(interCrash, TaskChainEvent.Start(interTs)) as TaskChainTransitionResult.Allowed).state
         s = (TaskChainStateMachine.transition(s, TaskChainEvent.StepStarted(0, "hi", step0RunId)) as TaskChainTransitionResult.Allowed).state
-        s = (TaskChainStateMachine.transition(s, TaskChainEvent.StepSucceeded(0, "cached-inter-0", 2_100L)) as TaskChainTransitionResult.Allowed).state
+        s = (TaskChainStateMachine.transition(s, TaskChainEvent.StepSucceeded(0, "cached-inter-0", interTs + 100L)) as TaskChainTransitionResult.Allowed).state
         env.chainRepo.saveRun(s, templateId = null)
-        env.chainRepo.markRunningChainsInterrupted(2_200L)
+        env.chainRepo.markRunningChainsInterrupted(interTs + 200L)
 
         val resumedInter = executor.resumeRun(this, interCrash.runId).awaitCompletion()
         assertEquals(TaskChainRunStatus.COMPLETED, resumedInter.status)
